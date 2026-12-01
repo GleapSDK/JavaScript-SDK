@@ -74,7 +74,7 @@ export default class GleapConfigManager {
       `config-${session.sdkKey}-${GleapTranslationManager.getInstance().getActiveLanguage()}`
     );
     if (cachedConfig) {
-      this.applyConfig(cachedConfig);
+      this.applyConfig(cachedConfig, { isCached: true });
       this.loadConfigFromServer().catch(function (e) {});
       return Promise.resolve();
     }
@@ -183,8 +183,10 @@ export default class GleapConfigManager {
   /**
    * Applies the Gleap config.
    * @param {*} config
+   * @param {object} [options]
+   * @param {boolean} [options.isCached] the server's config follows
    */
-  applyConfig(config) {
+  applyConfig(config, { isCached = false } = {}) {
     try {
       this.rawFlowConfig = config.flowConfig;
       const themeManager = GleapThemeManager.getInstance();
@@ -213,10 +215,7 @@ export default class GleapConfigManager {
         GleapReplayRecorder.getInstance().stop();
       }
 
-      if (flowConfig.enableNetworkLogs) {
-        GleapNetworkIntercepter.getInstance().start();
-      }
-
+      GleapNetworkIntercepter.getInstance().setEnabledByDashboard({ enabled: flowConfig.enableNetworkLogs, isCached });
       GleapNetworkIntercepter.getInstance().setLoadAllResources(flowConfig.sendNetworkResources ? true : false);
 
       // Replaced (not appended) on every apply: the cached config is applied first, then the

@@ -125,7 +125,13 @@ export namespace Gleap {
    */
   function setAgentConversationUrl(agentConversationUrl: string): void;
   function setMaxNetworkRequests(maxRequests: number): void;
+  /** Starts logging network requests, also when **Network logs** is off in the dashboard. */
   function startNetworkLogger(): void;
+  /**
+   * Stops network logging until startNetworkLogger is called, whatever the dashboard says. Deletes
+   * what was logged and sends no network data, attached logs included (attach them again after a restart). Can be called before initialize.
+   */
+  function stopNetworkLogger(): void;
   function setNetworkLogsBlacklist(networkLogBlacklist: string[]): void;
   function setNetworkLogPropsToIgnore(filters: string[]): void;
   /**

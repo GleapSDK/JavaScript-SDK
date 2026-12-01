@@ -2,6 +2,7 @@ import { record } from '@rrweb/record';
 import { pack } from '@rrweb/packer';
 import { GleapConsoleLogManager, GleapNetworkIntercepter, GleapReplayRecorder } from './Gleap';
 import { isMobile } from './GleapHelper';
+import { areNetworkLogsWithdrawn, linkNetworkLogs } from './GleapNetworkLogPolicy';
 import { isBlockedElement, isMaskMarker } from './GleapInputMasking';
 import { approximateSize } from './GleapReplayRecorder';
 import { fixWebmDuration } from './GleapWebmDuration';
@@ -17,6 +18,15 @@ const TIMESLICE_MS = 1000;
 // A page recording stops by itself before it gets unreasonably large (approximate JSON size).
 const MAX_PAGE_RECORDING_SIZE = 25 * 1024 * 1024;
 const MAX_TIMELINE_ENTRIES = 200;
+const NETWORK_ERROR = 'network-error';
+
+/**
+ * Timeline entries without failed requests, when network logging was stopped since they were read.
+ * @param {Array<{t: number, type: string, label: string}>} entries from CaptureTimeline.stop()
+ * @returns {Array<{t: number, type: string, label: string}>}
+ */
+export const withoutWithdrawnFailures = (entries) =>
+  areNetworkLogsWithdrawn(entries) ? entries.filter((entry) => entry.type !== NETWORK_ERROR) : entries;
 
 // Contract order, with H.264 as avc3 ahead of avc1: avc3 carries its parameters in-band, so a
 // resolution change while recording (a resized window, the browser's sharing bar appearing) keeps
@@ -961,23 +971,23 @@ export class CaptureTimeline {
         });
     } catch (exp) {}
     try {
-      GleapNetworkIntercepter.getInstance()
-        .getRequests()
-        .forEach((request) => {
-          if (!request || request.type === 'RESOURCE') {
-            return;
-          }
-          const status = request.response && request.response.status;
-          const failed = request.success === false || (typeof status === 'number' && status >= 400);
-          const time = failed ? inWindow(request.date) : null;
-          if (time !== null) {
-            this.add(
-              'network-error',
-              (request.type || 'GET') + ' ' + pagePath(request.url) + ' → ' + (status || 'failed'),
-              time
-            );
-          }
-        });
+      const requests = GleapNetworkIntercepter.getInstance().getRequests();
+      linkNetworkLogs({ from: requests, to: this.entries, select: () => [] });
+      requests.forEach((request) => {
+        if (!request || request.type === 'RESOURCE') {
+          return;
+        }
+        const status = request.response && request.response.status;
+        const failed = request.success === false || (typeof status === 'number' && status >= 400);
+        const time = failed ? inWindow(request.date) : null;
+        if (time !== null) {
+          this.add(
+            NETWORK_ERROR,
+            (request.type || 'GET') + ' ' + pagePath(request.url) + ' → ' + (status || 'failed'),
+            time
+          );
+        }
+      });
     } catch (exp) {}
 
     return this.entries.sort((a, b) => a.t - b.t);

@@ -11,6 +11,7 @@ import {
 import { packEvents } from './GleapCaptureRecorder';
 import { CAPTURE_PLATFORM, CAPTURE_SDK_TYPE, getSdkVersion } from './GleapCaptureSettings';
 import { toJsonParts } from './GleapCaptureTasks';
+import { linkNetworkLogs, withoutWithdrawnLogs } from './GleapNetworkLogPolicy';
 
 // Server calls and the log bundle of capture requests (contract §4 and §9). Every call resolves
 // (never rejects) with { status, data }; status 0 means no answer.
@@ -157,8 +158,12 @@ export const encodeLogsBundle = (bundle) =>
       return encodeJson(withoutReplay).then((smaller) => (smaller.size <= MAX_LOGS_BODY_BYTES ? smaller : null));
     });
 
+// Logging may have been stopped since the bundle was built.
+const withoutWithdrawnNetworkLogs = (bundle) =>
+  bundle.networkLogs ? { ...bundle, networkLogs: withoutWithdrawnLogs(bundle.networkLogs) } : bundle;
+
 export const postCaptureLogs = (requestId, bundle) =>
-  encodeLogsBundle(bundle).then((encoded) =>
+  encodeLogsBundle(withoutWithdrawnNetworkLogs(bundle)).then((encoded) =>
     encoded
       ? sendCaptureApiRequest('POST', capturePath(requestId, 'logs'), encoded.body, {
           gzip: encoded.gzip,
@@ -295,7 +300,11 @@ export const buildLogsBundle = (options = {}) => {
     collect('consoleLog', () => withinWindow(GleapConsoleLogManager.getInstance().getLogs(), filterFrom, windowEnd, options.pauses));
   }
   if (include.networkLogs) {
-    collect('networkLogs', () => withinWindow(GleapNetworkIntercepter.getInstance().getRequests(), filterFrom, windowEnd, options.pauses));
+    collect('networkLogs', () => {
+      const select = (logs) => withinWindow(logs, filterFrom, windowEnd, options.pauses);
+      const logs = GleapNetworkIntercepter.getInstance().getRequests();
+      return linkNetworkLogs({ from: logs, to: select(logs), select });
+    });
   }
   if (include.customData) {
     collect('customData', () => GleapCustomDataManager.getInstance().getCustomData());

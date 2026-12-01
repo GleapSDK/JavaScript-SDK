@@ -400,6 +400,7 @@ class Gleap {
       GleapCaptureManager.getInstance().destroy();
     } catch (exp) {}
     GleapReplayRecorder.getInstance().stop();
+    GleapNetworkIntercepter.getInstance().destroy();
     GleapStreamedEvent.getInstance().stop();
     GleapFrameManager.getInstance().destroy();
     GleapFeedbackButtonManager.getInstance().destroy();
@@ -605,10 +606,18 @@ class Gleap {
   }
 
   /**
-   * Sets the maximum network request count.
+   * Starts logging network requests, also when the dashboard has network logs turned off.
    */
   static startNetworkLogger() {
-    GleapNetworkIntercepter.getInstance().start();
+    GleapNetworkIntercepter.getInstance().startByApp();
+  }
+
+  /**
+   * Stops network logging until startNetworkLogger is called, whatever the dashboard says: deletes
+   * what was logged and sends no network data of any kind. Can be called before initialize.
+   */
+  static stopNetworkLogger() {
+    GleapNetworkIntercepter.getInstance().stopByApp();
   }
 
   /**

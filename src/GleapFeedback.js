@@ -1,3 +1,4 @@
+import { withoutWithdrawnLogs } from './GleapNetworkLogPolicy';
 import { startScreenCapture } from './ScreenCapture';
 import { GleapScreenRecorder } from './GleapScreenRecorder';
 import Gleap, {
@@ -174,7 +175,7 @@ export default class GleapFeedback {
       customData: this.customData,
       metaData: this.metaData,
       consoleLog: this.consoleLog,
-      networkLogs: this.networkLogs,
+      networkLogs: withoutWithdrawnLogs(this.networkLogs),
       customEventLog: this.customEventLog,
       // Merge ticket attributes and form data.
       formData: {
@@ -254,6 +255,9 @@ export default class GleapFeedback {
           const dataToSend = this.getData();
 
           const send = (fallbackIndex) => {
+            if (dataToSend.networkLogs) {
+              dataToSend.networkLogs = withoutWithdrawnLogs(self.networkLogs);
+            }
             const http = new XMLHttpRequest();
             http.open('POST', GleapSession.getInstance().apiUrl + '/bugs/v2');
             http.setRequestHeader('Content-Type', 'application/json;charset=UTF-8');

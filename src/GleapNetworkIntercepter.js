@@ -7,6 +7,9 @@ import {
   normalizeStringList,
   sanitizeNetworkLogs,
 } from './GleapNetworkLogSanitizer';
+import { GleapMethodPatches } from './GleapMethodPatches';
+import { GleapNetworkLogPolicy, rememberNetworkLogs } from './GleapNetworkLogPolicy';
+import { readResourceLogs } from './GleapResourceTiming';
 
 export const MAX_BODY_SIZE = 150000;
 export const BODY_PENDING = '[body pending]';
@@ -489,16 +492,6 @@ const describeXhrResponse = (xhr, headers) => {
   return BINARY_BODY_OMITTED;
 };
 
-const performanceTimeOrigin = (performance) => {
-  if (typeof performance.timeOrigin === 'number' && performance.timeOrigin > 0) {
-    return performance.timeOrigin;
-  }
-  if (performance.timing && performance.timing.navigationStart > 0) {
-    return performance.timing.navigationStart;
-  }
-  return Date.now() - performance.now();
-};
-
 class GleapNetworkIntercepter {
   requestId = 0;
   requests = {};
@@ -511,6 +504,11 @@ class GleapNetworkIntercepter {
   remoteBlacklist = [];
   initialized = false;
   stopped = false;
+  policy = new GleapNetworkLogPolicy();
+  patches = new GleapMethodPatches();
+  // Goes up with each stop: a request from an earlier run is neither finished nor read.
+  captureRun = 0;
+  xhrStates = null;
   loadAllResources = false;
   // The SDK's own downloads (screenshot assets): XHRs that are never recorded, and urls whose
   // Resource Timing entries from that moment on are left out.
@@ -568,7 +566,7 @@ class GleapNetworkIntercepter {
    */
   setExternalRequests(requests) {
     const result = [];
-    if (Array.isArray(requests)) {
+    if (Array.isArray(requests) && this.policy.allowsAttached()) {
       for (let i = 0; i < requests.length; i++) {
         try {
           // A copy: the report must not change when the app mutates its array, and an entry
@@ -591,40 +589,39 @@ class GleapNetworkIntercepter {
   getRequests() {
     try {
       const requests = [];
-      const ids = Object.keys(this.requests);
+      const ids = this.policy.allowsCapture() ? Object.keys(this.requests) : [];
       for (let i = 0; i < ids.length; i++) {
         if (this.requests[ids[i]]) {
           requests.push(this.requests[ids[i]]);
         }
       }
-      if (Array.isArray(this.externalRequests)) {
-        for (let i = 0; i < this.externalRequests.length; i++) {
-          requests.push(this.externalRequests[i]);
-        }
+      const attached = Array.isArray(this.externalRequests) ? this.externalRequests : [];
+      for (let i = 0; i < attached.length; i++) {
+        requests.push(attached[i]);
       }
 
-      return sanitizeNetworkLogs(requests.concat(this.getResourceRequests(requests)), {
-        propsToIgnore: this.getFilters(),
-        blacklist: this.getBlacklist(),
+      return rememberNetworkLogs({
+        logs: this.sanitize(requests.concat(this.getResourceRequests(requests))),
+        policy: this.policy,
+        readAttached: () => this.sanitize(attached),
       });
     } catch (exp) {
       return [];
     }
   }
 
+  sanitize(logs) {
+    return sanitizeNetworkLogs(logs, { propsToIgnore: this.getFilters(), blacklist: this.getBlacklist() });
+  }
+
   // Timing-only entries from the Resource Timing API for requests the logger did not capture
   // (sent before it started, or every resource with sendNetworkResources).
   getResourceRequests(capturedRequests) {
-    const result = [];
+    if (!this.policy.allowsResources()) {
+      return [];
+    }
+    let result = [];
     try {
-      if (
-        typeof window === 'undefined' ||
-        !window.performance ||
-        typeof window.performance.getEntriesByType !== 'function'
-      ) {
-        return result;
-      }
-
       const capturedUrls = {};
       for (let i = 0; i < capturedRequests.length; i++) {
         const request = capturedRequests[i];
@@ -635,32 +632,14 @@ class GleapNetworkIntercepter {
 
       // Blacklisted resources (the SDK's own requests) are skipped before the cap below.
       const blacklist = this.getBlacklist();
-      const timeOrigin = performanceTimeOrigin(window.performance);
-      const resources = window.performance.getEntriesByType('resource');
-      for (let i = 0; i < resources.length; i++) {
-        const resource = resources[i];
-        if (!resource || !resource.name) {
-          continue;
-        }
-        if (!this.loadAllResources && ['xmlhttprequest', 'fetch'].indexOf(resource.initiatorType) === -1) {
-          continue;
-        }
-        if (
+      result = readResourceLogs({
+        includeAll: this.loadAllResources,
+        since: this.policy.resourcesSince,
+        isExcluded: (resource) =>
           capturedUrls['url:' + resource.name] ||
           isBlacklistedUrl(resource.name, blacklist) ||
-          this.isInternalResource(resource)
-        ) {
-          continue;
-        }
-        const start = timeOrigin + resource.startTime;
-        result.push({
-          type: 'RESOURCE',
-          date: new Date(isFinite(start) ? start : Date.now()).toISOString(),
-          url: resource.name,
-          duration: Math.round(resource.duration),
-          initiatorType: resource.initiatorType,
-        });
-      }
+          this.isInternalResource(resource),
+      });
     } catch (exp) {}
 
     return result.length > this.maxRequests ? result.slice(result.length - this.maxRequests) : result;
@@ -673,6 +652,9 @@ class GleapNetworkIntercepter {
     this.maxRequests = maxRequests;
   }
 
+  /**
+   * Pauses logging, e.g. while a screenshot downloads assets. Unlike stopByApp, it keeps the logs.
+   */
   setStopped(stopped) {
     this.stopped = stopped;
   }
@@ -725,7 +707,7 @@ class GleapNetworkIntercepter {
   }
 
   isCapturing() {
-    return this.initialized && !this.stopped;
+    return this.initialized && !this.stopped && this.policy.allowsCapture();
   }
 
   cleanRequests() {
@@ -759,8 +741,51 @@ class GleapNetworkIntercepter {
     return request;
   }
 
+  /**
+   * Gleap.startNetworkLogger: also ends a stop and wins over the dashboard setting.
+   */
+  startByApp() {
+    this.policy.startByApp(now());
+    this.start();
+  }
+
+  /**
+   * Gleap.stopNetworkLogger: no network data is kept or sent until startByApp.
+   */
+  stopByApp() {
+    this.policy.stopByApp();
+    this.requests = {};
+    this.externalRequests = [];
+    this.stop();
+  }
+
+  /**
+   * The project's network log setting, on each config apply. A cached off only holds the logs
+   * back: the server's config decides whether they are deleted.
+   * @param {object} setting
+   * @param {boolean} [setting.enabled]
+   * @param {boolean} setting.isCached
+   */
+  setEnabledByDashboard({ enabled, isCached }) {
+    this.policy.setDashboardSetting({ enabled, isCached, time: now() });
+    if (this.policy.allowsCapture()) {
+      this.start();
+    } else if (!isCached) {
+      this.stop();
+      this.requests = {};
+    }
+  }
+
+  /**
+   * Gleap.destroy: logs are held back until the next project's settings are known.
+   */
+  destroy() {
+    this.policy.setDashboardSetting({ enabled: false, isCached: true, time: now() });
+    this.stop();
+  }
+
   start() {
-    if (this.initialized) {
+    if (this.initialized || !this.policy.allowsCapture()) {
       return;
     }
 
@@ -773,15 +798,33 @@ class GleapNetworkIntercepter {
     } catch (exp) {}
   }
 
+  stop() {
+    if (!this.initialized) {
+      return;
+    }
+    this.initialized = false;
+    this.captureRun += 1;
+    this.patches.restore();
+  }
+
+  patchMethod(patch) {
+    try {
+      this.patches.install(patch);
+    } catch (exp) {}
+  }
+
   interceptFetch() {
     if (typeof window === 'undefined' || typeof window.fetch !== 'function') {
       return;
     }
 
+    this.patchMethod({ target: window, name: 'fetch', wrap: (originalFetch, isActive) => this.wrapFetch(originalFetch, isActive) });
+  }
+
+  wrapFetch(originalFetch, isActive) {
     const self = this;
-    const originalFetch = window.fetch;
-    window.fetch = function (input, init) {
-      if (!self.isCapturing()) {
+    return function (input, init) {
+      if (!isActive() || !self.isCapturing()) {
         return originalFetch.apply(this, arguments);
       }
 
@@ -856,10 +899,13 @@ class GleapNetworkIntercepter {
     }
     applyBody(request.request, 'payload', body);
 
-    return { request: request, start: start };
+    return { request: request, start: start, run: this.captureRun };
   }
 
   finishFetch(started, response) {
+    if (started.run !== this.captureRun) {
+      return;
+    }
     const request = started.request;
     request.duration = elapsedSince(started.start);
     request.success = true;
@@ -917,6 +963,9 @@ class GleapNetworkIntercepter {
   }
 
   failFetch(started, error) {
+    if (started.run !== this.captureRun) {
+      return;
+    }
     const request = started.request;
     request.duration = elapsedSince(started.start);
     request.success = false;
@@ -931,35 +980,50 @@ class GleapNetworkIntercepter {
     }
 
     const self = this;
-    const states = new WeakMap();
     const proto = XMLHttpRequest.prototype;
-    const nativeOpen = proto.open;
-    const nativeSend = proto.send;
-    const nativeSetRequestHeader = proto.setRequestHeader;
+    // Kept over a stop and restart: a wrapper buried under one of the page's works on with the new ones.
+    const states = (this.xhrStates = this.xhrStates || new WeakMap());
 
     // Logging must never alter or break the request: every hook is guarded and always calls
     // the native method with the original arguments.
-    proto.open = function (method, url) {
-      try {
-        self.onXhrOpen(states, this, method, url);
-      } catch (exp) {}
-      return nativeOpen.apply(this, arguments);
-    };
+    this.patchMethod({
+      target: proto,
+      name: 'open',
+      wrap: (nativeOpen, isActive) =>
+        function (method, url) {
+          try {
+            if (isActive()) {
+              self.onXhrOpen(states, this, method, url);
+            }
+          } catch (exp) {}
+          return nativeOpen.apply(this, arguments);
+        },
+    });
 
-    proto.setRequestHeader = function (name, value) {
-      try {
-        const state = states.get(this);
-        if (state && state.capture && !state.request) {
-          appendHeader(state.headers, String(name), String(value));
-        }
-      } catch (exp) {}
-      return nativeSetRequestHeader.apply(this, arguments);
-    };
+    this.patchMethod({
+      target: proto,
+      name: 'setRequestHeader',
+      wrap: (nativeSetRequestHeader, isActive) =>
+        function (name, value) {
+          try {
+            const state = states.get(this);
+            if (isActive() && state && state.capture && !state.request) {
+              appendHeader(state.headers, String(name), String(value));
+            }
+          } catch (exp) {}
+          return nativeSetRequestHeader.apply(this, arguments);
+        },
+    });
 
-    proto.send = function (body) {
+    this.patchMethod({ target: proto, name: 'send', wrap: (nativeSend, isActive) => this.wrapXhrSend({ nativeSend, isActive, states }) });
+  }
+
+  wrapXhrSend({ nativeSend, isActive, states }) {
+    const self = this;
+    return function (body) {
       let created = false;
       try {
-        created = self.onXhrSend(states, this, body);
+        created = isActive() && self.onXhrSend(states, this, body);
       } catch (exp) {}
       try {
         return nativeSend.apply(this, arguments);
@@ -990,6 +1054,7 @@ class GleapNetworkIntercepter {
     }
 
     state.request = null;
+    state.run = this.captureRun;
     state.finished = false;
     state.failure = null;
     state.headersAt = null;
@@ -1039,7 +1104,7 @@ class GleapNetworkIntercepter {
   // Returns true when this call started recording a request.
   onXhrSend(states, xhr, body) {
     const state = states.get(xhr);
-    if (!state || !state.capture || state.request || !this.isCapturing()) {
+    if (!state || !state.capture || state.request || state.run !== this.captureRun || !this.isCapturing()) {
       return false;
     }
 
@@ -1064,6 +1129,9 @@ class GleapNetworkIntercepter {
   }
 
   recordXhrHeaders(xhr, state) {
+    if (state.run !== this.captureRun) {
+      return;
+    }
     state.headersAt = now();
     const request = state.request;
     request.duration = Math.max(0, Math.round(state.headersAt - state.start));
@@ -1081,6 +1149,9 @@ class GleapNetworkIntercepter {
       return;
     }
     state.finished = true;
+    if (state.run !== this.captureRun) {
+      return;
+    }
 
     const request = state.request;
     const failure = errorText || state.failure || (xhr.status === 0 ? 'error' : null);

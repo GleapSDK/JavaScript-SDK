@@ -100,6 +100,17 @@ When the grant runs out and no fresh token arrives (no `setUserJwt` on this page
 
 Older integrations that pass a user hash to `Gleap.identify(userId, data, userHash)` keep working while "Accept legacy user hash" is on for the project; see [Upgrade to identity tokens](https://docs.gleap.ai/en/articles/16752008-upgrade-to-identity-tokens) to move them to `Gleap.setUserJwt`. `Gleap.identify(userId, data)` without a hash creates an unsigned contact.
 
+### Network logs (optional)
+
+Network logs follow the **Network logs** setting in the dashboard. To keep all network data out of Gleap, whatever the dashboard says, stop the logger before you initialize the SDK:
+
+```
+Gleap.stopNetworkLogger();
+Gleap.initialize("YOUR_PROJECT_ID");
+```
+
+After the call, no requests are logged, no Resource Timing entries are read and logs from `Gleap.attachNetworkLogs` are left out. `Gleap.startNetworkLogger()` turns logging on again, whatever the dashboard says; logs attached before that have to be attached again.
+
 ### Dark mode (optional)
 
 The widget can match your app's dark/light mode. Enable "Adapt to dark / light mode" in the dashboard (Widget → Look & feel) and set the dark colors there: header colors, UI color and background. In dark mode the widget uses these dark colors, plus the dark logo, header image and composer glow set in the dashboard; without dark colors it keeps its normal colors. Override the scheme at runtime, e.g. from your own theme toggle (only takes effect while "Adapt to dark / light mode" is enabled in the dashboard; until you call it, the dashboard setting applies):
