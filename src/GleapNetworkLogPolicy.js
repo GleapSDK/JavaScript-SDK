@@ -33,20 +33,17 @@ export class GleapNetworkLogPolicy {
   /**
    * @param {object} setting
    * @param {boolean} [setting.enabled] missing counts as off, as the dashboard shows it
-   * @param {boolean} setting.isCached from the cached config, which the server's may correct
+   * @param {boolean} setting.isCached not from the server yet: an off only holds logs back
    * @param {number} setting.time performance.now() of the call
    */
   setDashboardSetting({ enabled, isCached, time }) {
-    const wasAllowed = this.allowsCapture();
     this.dashboardSetting = enabled ? DASHBOARD_SETTING.ON : DASHBOARD_SETTING.OFF;
     if (this.allowsCapture()) {
       this.cutOffResources(time);
       return;
     }
-    if (wasAllowed) {
-      this.dashboardStops += 1;
-    }
     if (!isCached) {
+      this.dashboardStops += 1;
       this.isCutOffPending = true;
     }
   }
@@ -96,18 +93,45 @@ export const rememberNetworkLogs = ({ logs, policy, readAttached }) => {
 };
 
 /**
+ * Makes logs derived from remembered ones (a selection, a summary) follow their withdrawal.
+ * @param {object} link
+ * @param {Array} link.from
+ * @param {Array} link.to
+ * @param {function(Array): Array} link.select derives logs the same way from the attached ones
+ * @returns {Array} the derived logs
+ */
+export const linkNetworkLogs = ({ from, to, select }) => {
+  const snapshot = snapshots.get(from);
+  if (snapshot) {
+    snapshots.set(to, { ...snapshot, readAttached: () => select(snapshot.readAttached()) });
+  }
+  return to;
+};
+
+/**
+ * Whether logging was stopped, or is held back, since the logs were read.
+ * @param {Array} logs
+ * @returns {boolean}
+ */
+export const areNetworkLogsWithdrawn = (logs) => {
+  const snapshot = snapshots.get(logs);
+  if (!snapshot) {
+    return false;
+  }
+  const { policy, appStops, dashboardStops } = snapshot;
+  return policy.appStops !== appStops || policy.dashboardStops !== dashboardStops || !policy.allowsCapture();
+};
+
+/**
  * What may still be sent of logs read earlier: nothing after an app stop, only the attached logs
  * after the dashboard turned logging off.
  * @param {Array} logs
  * @returns {Array}
  */
 export const withoutWithdrawnLogs = (logs) => {
-  const snapshot = snapshots.get(logs);
-  if (!snapshot) {
+  if (!areNetworkLogsWithdrawn(logs)) {
     return logs;
   }
-  if (snapshot.policy.appStops !== snapshot.appStops) {
-    return [];
-  }
-  return snapshot.policy.dashboardStops !== snapshot.dashboardStops ? snapshot.readAttached() : logs;
+  const snapshot = snapshots.get(logs);
+  return snapshot.policy.appStops !== snapshot.appStops ? [] : snapshot.readAttached();
 };

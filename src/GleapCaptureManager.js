@@ -15,7 +15,13 @@ import {
   reportCaptureEvent,
   uploadCaptureFile,
 } from './GleapCaptureApi';
-import { CaptureTimeline, DisplayRecording, PageRecording, requestDisplayStream } from './GleapCaptureRecorder';
+import {
+  CaptureTimeline,
+  DisplayRecording,
+  PageRecording,
+  requestDisplayStream,
+  withoutWithdrawnFailures,
+} from './GleapCaptureRecorder';
 import { captureScreenshot, requestTabStream, stopStream } from './GleapCaptureScreenshot';
 import {
   CAPTURE_DEFAULT_RECORDING_SEC,
@@ -1093,7 +1099,7 @@ export default class GleapCaptureManager {
           sdkVersion: getSdkVersion(),
           deviceId: this.getDeviceId(),
           annotations: [],
-          timeline: session.timelineEntries || [],
+          timeline: withoutWithdrawnFailures(session.timelineEntries || []),
           recordingStartedAt: new Date(result.startedAt).toISOString(),
           recordingEndedAt: new Date(result.endedAt).toISOString(),
         }).then((response) => {

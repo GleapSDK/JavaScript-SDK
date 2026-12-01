@@ -255,6 +255,9 @@ export default class GleapFeedback {
           const dataToSend = this.getData();
 
           const send = (fallbackIndex) => {
+            if (dataToSend.networkLogs) {
+              dataToSend.networkLogs = withoutWithdrawnLogs(self.networkLogs);
+            }
             const http = new XMLHttpRequest();
             http.open('POST', GleapSession.getInstance().apiUrl + '/bugs/v2');
             http.setRequestHeader('Content-Type', 'application/json;charset=UTF-8');

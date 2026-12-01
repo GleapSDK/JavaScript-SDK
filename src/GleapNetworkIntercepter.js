@@ -508,6 +508,7 @@ class GleapNetworkIntercepter {
   patches = new GleapMethodPatches();
   // Goes up with each stop: a request from an earlier run is neither finished nor read.
   captureRun = 0;
+  xhrStates = null;
   loadAllResources = false;
   // The SDK's own downloads (screenshot assets): XHRs that are never recorded, and urls whose
   // Resource Timing entries from that moment on are left out.
@@ -767,14 +768,20 @@ class GleapNetworkIntercepter {
    */
   setEnabledByDashboard({ enabled, isCached }) {
     this.policy.setDashboardSetting({ enabled, isCached, time: now() });
-    if (!this.policy.allowsCapture()) {
-      this.stop();
-      if (!isCached) {
-        this.requests = {};
-      }
-    } else if (enabled) {
+    if (this.policy.allowsCapture()) {
       this.start();
+    } else if (!isCached) {
+      this.stop();
+      this.requests = {};
     }
+  }
+
+  /**
+   * Gleap.destroy: logs are held back until the next project's settings are known.
+   */
+  destroy() {
+    this.policy.setDashboardSetting({ enabled: false, isCached: true, time: now() });
+    this.stop();
   }
 
   start() {
@@ -811,13 +818,13 @@ class GleapNetworkIntercepter {
       return;
     }
 
-    this.patchMethod({ target: window, name: 'fetch', wrap: (originalFetch) => this.wrapFetch(originalFetch) });
+    this.patchMethod({ target: window, name: 'fetch', wrap: (originalFetch, isActive) => this.wrapFetch(originalFetch, isActive) });
   }
 
-  wrapFetch(originalFetch) {
+  wrapFetch(originalFetch, isActive) {
     const self = this;
     return function (input, init) {
-      if (!self.isCapturing()) {
+      if (!isActive() || !self.isCapturing()) {
         return originalFetch.apply(this, arguments);
       }
 
@@ -982,10 +989,12 @@ class GleapNetworkIntercepter {
     this.patchMethod({
       target: proto,
       name: 'open',
-      wrap: (nativeOpen) =>
+      wrap: (nativeOpen, isActive) =>
         function (method, url) {
           try {
-            self.onXhrOpen(states, this, method, url);
+            if (isActive()) {
+              self.onXhrOpen(states, this, method, url);
+            }
           } catch (exp) {}
           return nativeOpen.apply(this, arguments);
         },
@@ -994,11 +1003,11 @@ class GleapNetworkIntercepter {
     this.patchMethod({
       target: proto,
       name: 'setRequestHeader',
-      wrap: (nativeSetRequestHeader) =>
+      wrap: (nativeSetRequestHeader, isActive) =>
         function (name, value) {
           try {
             const state = states.get(this);
-            if (state && state.capture && !state.request) {
+            if (isActive() && state && state.capture && !state.request) {
               appendHeader(state.headers, String(name), String(value));
             }
           } catch (exp) {}
@@ -1006,15 +1015,15 @@ class GleapNetworkIntercepter {
         },
     });
 
-    this.patchMethod({ target: proto, name: 'send', wrap: (nativeSend) => this.wrapXhrSend(nativeSend, states) });
+    this.patchMethod({ target: proto, name: 'send', wrap: (nativeSend, isActive) => this.wrapXhrSend({ nativeSend, isActive, states }) });
   }
 
-  wrapXhrSend(nativeSend, states) {
+  wrapXhrSend({ nativeSend, isActive, states }) {
     const self = this;
     return function (body) {
       let created = false;
       try {
-        created = self.onXhrSend(states, this, body);
+        created = isActive() && self.onXhrSend(states, this, body);
       } catch (exp) {}
       try {
         return nativeSend.apply(this, arguments);

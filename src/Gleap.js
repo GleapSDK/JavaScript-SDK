@@ -400,6 +400,7 @@ class Gleap {
       GleapCaptureManager.getInstance().destroy();
     } catch (exp) {}
     GleapReplayRecorder.getInstance().stop();
+    GleapNetworkIntercepter.getInstance().destroy();
     GleapStreamedEvent.getInstance().stop();
     GleapFrameManager.getInstance().destroy();
     GleapFeedbackButtonManager.getInstance().destroy();
