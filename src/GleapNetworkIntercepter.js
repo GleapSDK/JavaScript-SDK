@@ -7,6 +7,7 @@ import {
   normalizeStringList,
   sanitizeNetworkLogs,
 } from './GleapNetworkLogSanitizer';
+import { GleapNetworkLogPolicy } from './GleapNetworkLogPolicy';
 
 export const MAX_BODY_SIZE = 150000;
 export const BODY_PENDING = '[body pending]';
@@ -511,6 +512,7 @@ class GleapNetworkIntercepter {
   remoteBlacklist = [];
   initialized = false;
   stopped = false;
+  policy = new GleapNetworkLogPolicy();
   loadAllResources = false;
   // The SDK's own downloads (screenshot assets): XHRs that are never recorded, and urls whose
   // Resource Timing entries from that moment on are left out.
@@ -568,7 +570,7 @@ class GleapNetworkIntercepter {
    */
   setExternalRequests(requests) {
     const result = [];
-    if (Array.isArray(requests)) {
+    if (Array.isArray(requests) && this.policy.allowsAttached()) {
       for (let i = 0; i < requests.length; i++) {
         try {
           // A copy: the report must not change when the app mutates its array, and an entry
@@ -618,6 +620,7 @@ class GleapNetworkIntercepter {
     const result = [];
     try {
       if (
+        !this.policy.allowsResources() ||
         typeof window === 'undefined' ||
         !window.performance ||
         typeof window.performance.getEntriesByType !== 'function'
@@ -639,7 +642,7 @@ class GleapNetworkIntercepter {
       const resources = window.performance.getEntriesByType('resource');
       for (let i = 0; i < resources.length; i++) {
         const resource = resources[i];
-        if (!resource || !resource.name) {
+        if (!resource || !resource.name || resource.startTime < this.policy.resourcesSince) {
           continue;
         }
         if (!this.loadAllResources && ['xmlhttprequest', 'fetch'].indexOf(resource.initiatorType) === -1) {
@@ -673,6 +676,9 @@ class GleapNetworkIntercepter {
     this.maxRequests = maxRequests;
   }
 
+  /**
+   * Pauses logging, e.g. while a screenshot downloads assets. Unlike stopByApp, it keeps the logs.
+   */
   setStopped(stopped) {
     this.stopped = stopped;
   }
@@ -725,7 +731,7 @@ class GleapNetworkIntercepter {
   }
 
   isCapturing() {
-    return this.initialized && !this.stopped;
+    return this.initialized && !this.stopped && this.policy.allowsCapture();
   }
 
   cleanRequests() {
@@ -759,8 +765,38 @@ class GleapNetworkIntercepter {
     return request;
   }
 
+  /**
+   * Gleap.startNetworkLogger: also ends a stop and wins over the dashboard setting.
+   */
+  startByApp() {
+    this.policy.startByApp(now());
+    this.start();
+  }
+
+  /**
+   * Gleap.stopNetworkLogger: no network data is kept or sent until startByApp.
+   */
+  stopByApp() {
+    this.policy.stopByApp();
+    this.requests = {};
+    this.externalRequests = [];
+  }
+
+  /**
+   * The project's network log setting, on each config apply.
+   * @param {boolean} [enabled]
+   */
+  setEnabledByDashboard(enabled) {
+    this.policy.setDashboardSetting(enabled);
+    if (enabled) {
+      this.start();
+    } else if (!this.policy.allowsCapture()) {
+      this.requests = {};
+    }
+  }
+
   start() {
-    if (this.initialized) {
+    if (this.initialized || !this.policy.allowsCapture()) {
       return;
     }
 

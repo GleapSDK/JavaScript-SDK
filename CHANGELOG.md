@@ -1,5 +1,15 @@
 # Changelog
 
+## 19.10.0
+
+### Breaking changes
+- With **Network logs** off in the dashboard, tickets no longer contain Resource Timing entries (request URLs). Turn the setting on or call `Gleap.startNetworkLogger()` to keep them.
+- Turning **Network logs** off also stops a running logger and deletes its logs, unless the app called `Gleap.startNetworkLogger()`.
+- Resource Timing entries are left out until the project's settings are loaded.
+
+### Added
+- `Gleap.stopNetworkLogger()` turns network logging off, whatever the dashboard says. Call it before `Gleap.initialize()` to send no network data at all.
+
 ## 19.9.2
 
 ### Breaking changes

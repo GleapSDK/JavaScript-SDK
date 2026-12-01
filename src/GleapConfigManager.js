@@ -213,10 +213,7 @@ export default class GleapConfigManager {
         GleapReplayRecorder.getInstance().stop();
       }
 
-      if (flowConfig.enableNetworkLogs) {
-        GleapNetworkIntercepter.getInstance().start();
-      }
-
+      GleapNetworkIntercepter.getInstance().setEnabledByDashboard(flowConfig.enableNetworkLogs);
       GleapNetworkIntercepter.getInstance().setLoadAllResources(flowConfig.sendNetworkResources ? true : false);
 
       // Replaced (not appended) on every apply: the cached config is applied first, then the
