@@ -129,7 +129,7 @@ export namespace Gleap {
   function startNetworkLogger(): void;
   /**
    * Stops network logging until startNetworkLogger is called, whatever the dashboard says. Deletes
-   * what was logged and sends no network data, attached logs included. Can be called before initialize.
+   * what was logged and sends no network data, attached logs included (attach them again after a restart). Can be called before initialize.
    */
   function stopNetworkLogger(): void;
   function setNetworkLogsBlacklist(networkLogBlacklist: string[]): void;

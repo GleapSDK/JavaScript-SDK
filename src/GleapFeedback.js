@@ -1,3 +1,4 @@
+import { withoutWithdrawnLogs } from './GleapNetworkLogPolicy';
 import { startScreenCapture } from './ScreenCapture';
 import { GleapScreenRecorder } from './GleapScreenRecorder';
 import Gleap, {
@@ -174,7 +175,7 @@ export default class GleapFeedback {
       customData: this.customData,
       metaData: this.metaData,
       consoleLog: this.consoleLog,
-      networkLogs: this.networkLogs,
+      networkLogs: withoutWithdrawnLogs(this.networkLogs),
       customEventLog: this.customEventLog,
       // Merge ticket attributes and form data.
       formData: {

@@ -109,7 +109,7 @@ Gleap.stopNetworkLogger();
 Gleap.initialize("YOUR_PROJECT_ID");
 ```
 
-After the call, no requests are logged, no Resource Timing entries are read and logs from `Gleap.attachNetworkLogs` are left out. `Gleap.startNetworkLogger()` turns logging on again.
+After the call, no requests are logged, no Resource Timing entries are read and logs from `Gleap.attachNetworkLogs` are left out. `Gleap.startNetworkLogger()` turns logging on again; logs attached before that have to be attached again.
 
 ### Dark mode (optional)
 
