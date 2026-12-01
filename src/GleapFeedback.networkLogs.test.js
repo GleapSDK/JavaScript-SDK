@@ -29,6 +29,12 @@ class FakeXhr extends EventTarget {
   getAllResponseHeaders() {
     return '';
   }
+  respond(status, responseText = '') {
+    this.status = status;
+    this.responseText = responseText;
+    this.readyState = 4;
+    this.onreadystatechange?.();
+  }
 }
 
 beforeEach(async () => {
@@ -66,6 +72,8 @@ const applyCachedConfig = (flowConfig) => {
   GleapConfigManager.getInstance()
     .start()
     .catch(() => {});
+  const request = sentRequests.filter((xhr) => xhr.url.includes('/config/PROJECT_ID')).pop();
+  return { answer: (serverConfig) => request.respond(200, JSON.stringify({ flowConfig: serverConfig })) };
 };
 
 // The report has no screenshot, so nothing of the page is rendered.
@@ -199,5 +207,121 @@ describe('a report on a page where the app started network logging', () => {
     await report.takeSnapshot();
 
     expect(report.getData().networkLogs).toBeUndefined();
+  });
+});
+
+describe('a report when a cached config turns logging off before it goes out', () => {
+  beforeEach(() => applyConfig({ enableNetworkLogs: true }));
+  const cachedOff = () => applyCachedConfig({ enableNetworkLogs: false });
+
+  it('keeps all its logs when the server says on before that', async () => {
+    const payload = await payloadAfter(async () => {
+      const server = cachedOff();
+      await window.fetch('https://app.test/meanwhile');
+      server.answer({ enableNetworkLogs: true });
+      await window.fetch('https://app.test/later');
+    });
+
+    expect(urls(payload.networkLogs)).toEqual(SNAPSHOT_URLS);
+  });
+
+  it('keeps all its logs when that happens twice', async () => {
+    const payload = await payloadAfter(() => {
+      cachedOff().answer({ enableNetworkLogs: true });
+      cachedOff().answer({ enableNetworkLogs: true });
+    });
+
+    expect(urls(payload.networkLogs)).toEqual(SNAPSHOT_URLS);
+  });
+
+  it.each([
+    ['off', { enableNetworkLogs: false }],
+    ['nothing about it', {}],
+  ])('keeps only attached logs for good when the server says %s', async (label, off) => {
+    const payload = await payloadAfter(() => {
+      cachedOff().answer(off);
+      applyConfig({ enableNetworkLogs: true });
+    });
+
+    expect(urls(payload.networkLogs)).toEqual([ATTACHED.url]);
+  });
+
+  it('has no network logs when the app stops before the server says on', async () => {
+    const payload = await payloadAfter(() => {
+      const server = cachedOff();
+      Gleap.stopNetworkLogger();
+      server.answer({ enableNetworkLogs: true });
+    });
+
+    expect(payload.networkLogs).toEqual([]);
+  });
+});
+
+describe('a report that is sent again because the server answered 413', () => {
+  const reportRequests = () => sentRequests.filter((xhr) => xhr.url.endsWith('/bugs/v2'));
+  const bodyOf = (xhr) => JSON.parse(xhr.body);
+
+  // The second request of a report; `whileFirstIsOut` runs before the server answers the first.
+  const resentAfter = async (whileFirstIsOut, report = createReport()) => {
+    Gleap.attachNetworkLogs([ATTACHED]);
+    await window.fetch(CAPTURED_URL);
+    report.sendFeedback().catch(() => {});
+    await vi.waitFor(() => expect(reportRequests()).toHaveLength(1));
+    const [first] = reportRequests();
+    await whileFirstIsOut();
+    first.respond(413);
+    await vi.waitFor(() => expect(reportRequests()).toHaveLength(2));
+    return reportRequests()[1];
+  };
+
+  it('keeps its logs as they were when nothing was withdrawn', async () => {
+    Gleap.startNetworkLogger();
+    const second = await resentAfter(() => window.fetch('https://app.test/later'));
+
+    expect(urls(bodyOf(reportRequests()[0]).networkLogs)).toEqual(SNAPSHOT_URLS);
+    expect(urls(bodyOf(second).networkLogs)).toEqual(SNAPSHOT_URLS);
+  });
+
+  it.each([
+    ['stops', () => Gleap.stopNetworkLogger()],
+    [
+      'stops and restarts',
+      () => {
+        Gleap.stopNetworkLogger();
+        Gleap.startNetworkLogger();
+      },
+    ],
+  ])('has no network logs when the app %s logging in between', async (label, withdraw) => {
+    Gleap.startNetworkLogger();
+    const second = await resentAfter(withdraw);
+
+    expect(urls(bodyOf(reportRequests()[0]).networkLogs)).toEqual(SNAPSHOT_URLS);
+    expect(bodyOf(second).networkLogs || []).toEqual([]);
+    expect(bodyOf(second).formData).toEqual({ description: 'It broke' });
+    [CAPTURED_URL, ATTACHED.url, EARLY_FETCH.name].forEach((url) => expect(second.body).not.toContain(url));
+  });
+
+  it('keeps only attached logs when the dashboard turns logging off in between', async () => {
+    applyConfig({ enableNetworkLogs: true });
+    const second = await resentAfter(() => applyConfig({ enableNetworkLogs: false }));
+
+    expect(urls(bodyOf(second).networkLogs)).toEqual([ATTACHED.url]);
+  });
+
+  it('does not add logs that the report excludes', async () => {
+    Gleap.startNetworkLogger();
+    const excluding = new GleapFeedback('BUG', 'MEDIUM', {}, false, { screenshot: true, networkLogs: true });
+    const second = await resentAfter(() => {}, excluding);
+
+    expect(bodyOf(second).networkLogs).toBeUndefined();
+  });
+
+  it('leaves the logs out of the third request', async () => {
+    Gleap.startNetworkLogger();
+    const second = await resentAfter(() => Gleap.stopNetworkLogger());
+    second.respond(413);
+    await vi.waitFor(() => expect(reportRequests()).toHaveLength(3));
+
+    expect(bodyOf(reportRequests()[2]).networkLogs).toBeUndefined();
   });
 });
