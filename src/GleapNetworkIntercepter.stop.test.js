@@ -21,6 +21,11 @@ let resources;
 
 const createFakeXhr = () =>
   class FakeXhr extends EventTarget {
+    static instances = [];
+    constructor() {
+      super();
+      FakeXhr.instances.push(this);
+    }
     readyState = 0;
     status = 0;
     statusText = '';
@@ -31,17 +36,20 @@ const createFakeXhr = () =>
       this.readyState = 1;
     }
     setRequestHeader() {}
+    sendCount = 0;
     send(body) {
       this.sent = body;
+      this.sendCount += 1;
     }
     getAllResponseHeaders() {
       return 'content-type: application/json\r\n';
     }
-    respond(text) {
-      this.status = 200;
+    respond(text, status = 200) {
+      this.status = status;
       this.responseText = text;
       [2, 4].forEach((readyState) => {
         this.readyState = readyState;
+        this.onreadystatechange?.();
         this.dispatchEvent(new Event('readystatechange'));
       });
       this.dispatchEvent(new Event('loadend'));
@@ -79,6 +87,7 @@ beforeEach(async () => {
 afterEach(() => {
   vi.restoreAllMocks();
   vi.unstubAllGlobals();
+  localStorage.clear();
   document.body.replaceChildren();
 });
 
@@ -90,6 +99,33 @@ const applyConfig = (flowConfig) => {
   manager.applyConfig({ flowConfig });
   expect(applied).toHaveBeenCalledTimes(1);
 };
+
+// Runs the config manager as on a page load (or a language change): the cached config first, if
+// there is one, then the server's answer.
+const startConfig = async ({ cached } = {}) => {
+  const { GleapSession, GleapTranslationManager } = await import('./Gleap');
+  GleapSession.getInstance().sdkKey = 'PROJECT_ID';
+  const language = GleapTranslationManager.getInstance().getActiveLanguage();
+  const cacheKey = `gleap-widget-config-PROJECT_ID-${language}`;
+  localStorage.removeItem(cacheKey);
+  if (cached) {
+    localStorage.setItem(cacheKey, JSON.stringify({ flowConfig: cached }));
+  }
+  const known = XMLHttpRequest.instances.length;
+  const done = GleapConfigManager.getInstance().start();
+  done.catch(() => {});
+  const request = XMLHttpRequest.instances.slice(known).find((xhr) => xhr.opened[1].includes('/config/PROJECT_ID'));
+  return {
+    answer: (flowConfig) => request.respond(JSON.stringify({ flowConfig })),
+    fail: () => {
+      request.readyState = 4;
+      request.onerror();
+    },
+    failWith: (status) => request.respond('', status),
+  };
+};
+
+const resourceAt = (name, startTime) => ({ name: `https://app.test/${name}`, initiatorType: 'fetch', startTime, duration: 5 });
 
 const loggedUrls = () =>
   GleapNetworkIntercepter.getInstance()
@@ -371,10 +407,9 @@ describe('Gleap.startNetworkLogger after a stop', () => {
 
   it('leaves out Resource Timing entries of requests sent before the restart', () => {
     Gleap.stopNetworkLogger();
-    const sentAt = (name, startTime) => ({ name: `https://app.test/${name}`, initiatorType: 'fetch', startTime, duration: 5 });
     const stoppedUntil = window.performance.now();
     Gleap.startNetworkLogger();
-    resources = [EARLY_FETCH, sentAt('while-stopped', stoppedUntil - 1), sentAt('after', window.performance.now() + 1000)];
+    resources = [EARLY_FETCH, resourceAt('while-stopped', stoppedUntil - 1), resourceAt('after', window.performance.now() + 1000)];
 
     expect(loggedUrls()).toEqual(['https://app.test/after']);
 
@@ -603,13 +638,14 @@ describe('Gleap.startNetworkLogger against a config with enableNetworkLogs false
     expect(loggedUrls()).toEqual([...urlsOf('before'), ...urlsOf('after'), EARLY_FETCH.name]);
   });
 
-  it('records when it was called after the config', async () => {
-    resources = [EARLY_FETCH];
+  it('records when it was called after the config, without the earlier Resource Timing entries', async () => {
     applyConfig({ enableNetworkLogs: false });
+    const offUntil = window.performance.now();
     Gleap.startNetworkLogger();
+    resources = [EARLY_FETCH, resourceAt('while-off', offUntil - 1), resourceAt('later', window.performance.now() + 1000)];
     await pageRequests('after');
 
-    expect(loggedUrls()).toEqual([...urlsOf('after'), EARLY_FETCH.name]);
+    expect(loggedUrls()).toEqual([...urlsOf('after'), 'https://app.test/later']);
   });
 
   it('keeps recording when a config with true started the logger first', async () => {
@@ -633,21 +669,47 @@ describe('Gleap.startNetworkLogger against a config with enableNetworkLogs false
   });
 });
 
-describe('a config without enableNetworkLogs', () => {
-  it('does not start the logger and sends Resource Timing entries', async () => {
+describe.each([
+  ['without enableNetworkLogs', {}],
+  ['with enableNetworkLogs null', { enableNetworkLogs: null }],
+])('a config %s counts as off', (label, unset) => {
+  it('does not start the logger and leaves out Resource Timing entries', async () => {
     resources = [EARLY_FETCH, EARLY_IMAGE];
-    applyConfig({});
+    applyConfig({ ...unset, sendNetworkResources: true });
     await pageRequests('after');
 
     expectPageNetworkUntouched();
-    expect(loggedUrls()).toEqual([EARLY_FETCH.name]);
+    expect(loggedUrls()).toEqual([]);
   });
 
-  it('sends every resource with sendNetworkResources', () => {
-    resources = [EARLY_FETCH, EARLY_IMAGE];
-    applyConfig({ sendNetworkResources: true });
+  it('still sends logs from Gleap.attachNetworkLogs', () => {
+    resources = [EARLY_FETCH];
+    Gleap.attachNetworkLogs([ATTACHED]);
+    applyConfig(unset);
 
-    expect(loggedUrls()).toEqual([EARLY_FETCH.name, EARLY_IMAGE.name]);
+    expect(loggedUrls()).toEqual([ATTACHED.url]);
+  });
+
+  it('stops a running logger and drops what it captured', async () => {
+    applyConfig({ enableNetworkLogs: true });
+    await pageRequests('before');
+    applyConfig(unset);
+    await pageRequests('after');
+    expect(loggedUrls()).toEqual([]);
+    expectPageNetworkUntouched();
+
+    applyConfig({ enableNetworkLogs: true });
+    expect(loggedUrls()).toEqual([]);
+  });
+
+  it('changes nothing when the app called Gleap.startNetworkLogger', async () => {
+    resources = [EARLY_FETCH];
+    Gleap.startNetworkLogger();
+    await pageRequests('before');
+    applyConfig(unset);
+    await pageRequests('after');
+
+    expect(loggedUrls()).toEqual([...urlsOf('before'), ...urlsOf('after'), EARLY_FETCH.name]);
   });
 });
 
@@ -687,6 +749,445 @@ describe('a config with enableNetworkLogs true', () => {
     applyConfig({ enableNetworkLogs: true, sendNetworkResources: true });
 
     expect(loggedUrls()).toEqual([EARLY_FETCH.name, EARLY_IMAGE.name]);
+  });
+});
+
+describe('Resource Timing entries after a config with enableNetworkLogs false', () => {
+  it('stay out when they started before a later config with true', () => {
+    applyConfig({ enableNetworkLogs: true });
+    applyConfig({ enableNetworkLogs: false });
+    const offUntil = window.performance.now();
+    applyConfig({ enableNetworkLogs: true });
+    resources = [EARLY_FETCH, resourceAt('while-off', offUntil - 1), resourceAt('later', window.performance.now() + 1000)];
+
+    expect(loggedUrls()).toEqual(['https://app.test/later']);
+  });
+
+  it('stay out when they started before Gleap.startNetworkLogger', () => {
+    applyConfig({ enableNetworkLogs: true });
+    applyConfig({ enableNetworkLogs: false });
+    const offUntil = window.performance.now();
+    Gleap.startNetworkLogger();
+    resources = [EARLY_FETCH, resourceAt('while-off', offUntil - 1), resourceAt('later', window.performance.now() + 1000)];
+
+    expect(loggedUrls()).toEqual(['https://app.test/later']);
+  });
+
+  it('are cut off once: applying the same config again hides nothing more', () => {
+    applyConfig({ enableNetworkLogs: false });
+    applyConfig({ enableNetworkLogs: true });
+    resources = [EARLY_FETCH, resourceAt('running', window.performance.now())];
+    vi.spyOn(window.performance, 'now').mockReturnValue(window.performance.now() + 60000);
+    applyConfig({ enableNetworkLogs: true });
+    Gleap.startNetworkLogger();
+
+    expect(loggedUrls()).toEqual(['https://app.test/running']);
+  });
+
+  it('are all sent when the app had started the logger, so nothing was deleted', () => {
+    resources = [EARLY_FETCH];
+    Gleap.startNetworkLogger();
+    applyConfig({ enableNetworkLogs: false });
+    applyConfig({ enableNetworkLogs: true });
+
+    expect(loggedUrls()).toEqual([EARLY_FETCH.name]);
+  });
+});
+
+describe('a cached config with network logs off', () => {
+  const captureThenCachedOff = async () => {
+    applyConfig({ enableNetworkLogs: true });
+    await pageRequests('before');
+    expect(loggedUrls()).toEqual(urlsOf('before'));
+    return startConfig({ cached: { enableNetworkLogs: false } });
+  };
+
+  it('sends and records nothing until the server answers', async () => {
+    await captureThenCachedOff();
+    resources = [EARLY_FETCH];
+    await pageRequests('waiting');
+
+    expect(loggedUrls()).toEqual([]);
+  });
+
+  it('gives the earlier entries back and records on when the server says on', async () => {
+    const server = await captureThenCachedOff();
+    await pageRequests('waiting');
+    server.answer({ enableNetworkLogs: true });
+    await pageRequests('after');
+
+    expect(loggedUrls()).toEqual([...urlsOf('before'), ...urlsOf('after')]);
+  });
+
+  it('keeps the Resource Timing entries for a server that says on', async () => {
+    resources = [EARLY_FETCH];
+    const server = await startConfig({ cached: { enableNetworkLogs: false } });
+    expect(loggedUrls()).toEqual([]);
+    server.answer({ enableNetworkLogs: true });
+
+    expect(loggedUrls()).toEqual([EARLY_FETCH.name]);
+  });
+
+  it('keeps the Resource Timing entries for Gleap.startNetworkLogger', async () => {
+    resources = [EARLY_FETCH];
+    await startConfig({ cached: { enableNetworkLogs: false } });
+    Gleap.startNetworkLogger();
+
+    expect(loggedUrls()).toEqual([EARLY_FETCH.name]);
+  });
+
+  it('loses the earlier entries when the server says off', async () => {
+    const server = await captureThenCachedOff();
+    server.answer({ enableNetworkLogs: false });
+    expect(loggedUrls()).toEqual([]);
+
+    applyConfig({ enableNetworkLogs: true });
+    expect(loggedUrls()).toEqual([]);
+  });
+
+  it('loses the earlier entries when the server config has no enableNetworkLogs', async () => {
+    const server = await captureThenCachedOff();
+    server.answer({});
+    applyConfig({ enableNetworkLogs: true });
+
+    expect(loggedUrls()).toEqual([]);
+  });
+
+  it('loses the earlier entries when a config with off is applied directly', async () => {
+    await captureThenCachedOff();
+    applyConfig({ enableNetworkLogs: false });
+    applyConfig({ enableNetworkLogs: true });
+
+    expect(loggedUrls()).toEqual([]);
+  });
+
+  it('sends nothing when the server request fails', async () => {
+    const offline = await captureThenCachedOff();
+    resources = [EARLY_FETCH];
+    offline.fail();
+    await pageRequests('after');
+    expect(loggedUrls()).toEqual([]);
+
+    const broken = await startConfig({ cached: { enableNetworkLogs: false } });
+    broken.failWith(500);
+    await pageRequests('after-second');
+    expect(loggedUrls()).toEqual([]);
+  });
+
+  it('counts as off without the key too', async () => {
+    applyConfig({ enableNetworkLogs: true });
+    await pageRequests('before');
+    const server = await startConfig({ cached: {} });
+    expect(loggedUrls()).toEqual([]);
+    server.answer({ enableNetworkLogs: true });
+
+    expect(loggedUrls()).toEqual(urlsOf('before'));
+  });
+
+  it('still sends logs from Gleap.attachNetworkLogs', async () => {
+    Gleap.attachNetworkLogs([ATTACHED]);
+    await startConfig({ cached: { enableNetworkLogs: false } });
+
+    expect(loggedUrls()).toEqual([ATTACHED.url]);
+  });
+
+  it('changes nothing when the app called Gleap.startNetworkLogger', async () => {
+    Gleap.startNetworkLogger();
+    await pageRequests('before');
+    await startConfig({ cached: { enableNetworkLogs: false } });
+    await pageRequests('after');
+
+    expect(loggedUrls()).toEqual([...urlsOf('before'), ...urlsOf('after')]);
+  });
+
+  it('does not bring back what the app deleted with Gleap.stopNetworkLogger', async () => {
+    const server = await captureThenCachedOff();
+    Gleap.stopNetworkLogger();
+    server.answer({ enableNetworkLogs: true });
+    expect(loggedUrls()).toEqual([]);
+
+    Gleap.startNetworkLogger();
+    expect(loggedUrls()).toEqual([]);
+  });
+});
+
+describe('a page load without a cached config', () => {
+  it('sends nothing but attached logs when the server request fails', async () => {
+    resources = [EARLY_FETCH];
+    Gleap.attachNetworkLogs([ATTACHED]);
+    const server = await startConfig();
+    server.fail();
+
+    expect(loggedUrls()).toEqual([ATTACHED.url]);
+  });
+});
+
+// The two ways to end logging, and to begin it again.
+const STOPS = [
+  ['the app', () => Gleap.startNetworkLogger(), () => Gleap.stopNetworkLogger()],
+  ['the dashboard', () => applyConfig({ enableNetworkLogs: true }), () => applyConfig({ enableNetworkLogs: false })],
+];
+const XHR_METHODS = ['open', 'send', 'setRequestHeader'];
+
+// A wrapper the page (say, its monitoring) puts on top of what is installed now.
+const wrapFetchByPage = () => {
+  const below = window.fetch;
+  const wrapper = vi.fn(function () {
+    return below.apply(this, arguments);
+  });
+  window.fetch = wrapper;
+  return wrapper;
+};
+const wrapXhrByPage = (method) => {
+  const below = xhrPrototype[method];
+  const wrapper = vi.fn(function () {
+    return below.apply(this, arguments);
+  });
+  xhrPrototype[method] = wrapper;
+  return wrapper;
+};
+
+const countResponseTextReads = (xhr, text) => {
+  let reads = 0;
+  Object.defineProperty(xhr, 'responseText', {
+    configurable: true,
+    get: () => {
+      reads += 1;
+      return text;
+    },
+    set: () => {},
+  });
+  return () => reads;
+};
+
+const expectEachRecordedOnce = async () => {
+  pageFetch.mockClear();
+  await pageRequests('once');
+  const [xhr] = XMLHttpRequest.instances.slice(-1);
+
+  expect(pageFetch).toHaveBeenCalledTimes(1);
+  expect([xhr.sent, xhr.sendCount]).toEqual(['{"id":1}', 1]);
+  expect(loggedUrls()).toEqual(urlsOf('once'));
+  const [, xhrLog] = GleapNetworkIntercepter.getInstance().getRequests();
+  expect(xhrLog.request.headers).toEqual({ 'Content-Type': 'application/json' });
+  expect(xhrLog.response.status).toBe(200);
+};
+
+describe.each(STOPS)('wrapped fetch and XMLHttpRequest when %s stops logging', (who, start, stop) => {
+  it('are the original functions again', () => {
+    start();
+    expect(window.fetch).not.toBe(pageFetch);
+    XHR_METHODS.forEach((method) => expect(xhrPrototype[method]).not.toBe(nativeXhrMethods[method]));
+
+    stop();
+    expectPageNetworkUntouched();
+    stop();
+    expectPageNetworkUntouched();
+  });
+
+  it('are wrapped again by a restart, and restored by the next stop', async () => {
+    start();
+    stop();
+    start();
+    expect(window.fetch).not.toBe(pageFetch);
+    await expectEachRecordedOnce();
+
+    stop();
+    expectPageNetworkUntouched();
+  });
+
+  it('keep a fetch wrapper the page put on top, also through a restart', async () => {
+    start();
+    const monitoring = wrapFetchByPage();
+    stop();
+    expect(window.fetch).toBe(monitoring);
+    XHR_METHODS.forEach((method) => expect(xhrPrototype[method]).toBe(nativeXhrMethods[method]));
+    await pageRequests('stopped');
+    expect(monitoring).toHaveBeenCalledTimes(1);
+    expect(loggedUrls()).toEqual([]);
+
+    start();
+    expect(window.fetch).toBe(monitoring);
+    await expectEachRecordedOnce();
+  });
+
+  it.each(XHR_METHODS)('keep only the page wrapper around XMLHttpRequest %s and record once after a restart', async (wrapped) => {
+    start();
+    const monitoring = wrapXhrByPage(wrapped);
+    stop();
+    expect(window.fetch).toBe(pageFetch);
+    XHR_METHODS.forEach((method) =>
+      expect(xhrPrototype[method]).toBe(method === wrapped ? monitoring : nativeXhrMethods[method])
+    );
+    sendXhr('https://app.test/stopped').respond('{}');
+    expect(monitoring).toHaveBeenCalledTimes(1);
+    expect(loggedUrls()).toEqual([]);
+
+    start();
+    expect(xhrPrototype[wrapped]).toBe(monitoring);
+    await expectEachRecordedOnce();
+
+    stop();
+    start();
+    await expectEachRecordedOnce();
+  });
+
+  it('record once when the page wrapped everything', async () => {
+    start();
+    wrapFetchByPage();
+    XHR_METHODS.forEach(wrapXhrByPage);
+    stop();
+    start();
+
+    await expectEachRecordedOnce();
+  });
+
+  it('record once when the page takes its wrapper off again, and are then restored', async () => {
+    start();
+    const ours = window.fetch;
+    const oursSend = xhrPrototype.send;
+    wrapFetchByPage();
+    wrapXhrByPage('send');
+    stop();
+    window.fetch = ours;
+    xhrPrototype.send = oursSend;
+    await pageRequests('stopped');
+    expect(loggedUrls()).toEqual([]);
+
+    start();
+    await expectEachRecordedOnce();
+    stop();
+    expectPageNetworkUntouched();
+  });
+
+  it('keep and wrap a wrapper the page installed while logging was stopped', async () => {
+    start();
+    stop();
+    const monitoring = wrapFetchByPage();
+    const monitoringSend = wrapXhrByPage('send');
+    start();
+    await expectEachRecordedOnce();
+    expect(monitoring).toHaveBeenCalledTimes(1);
+    expect(monitoringSend).toHaveBeenCalledTimes(1);
+
+    stop();
+    expect(window.fetch).toBe(monitoring);
+    expect(xhrPrototype.send).toBe(monitoringSend);
+    expect(xhrPrototype.open).toBe(nativeXhrMethods.open);
+  });
+
+  it('that the page locked stay without an error, the others are restored', async () => {
+    start();
+    const locked = window.fetch;
+    const lockedOpen = xhrPrototype.open;
+    Object.defineProperty(window, 'fetch', { value: locked, writable: false, configurable: true });
+    Object.defineProperty(xhrPrototype, 'open', { value: lockedOpen, writable: false });
+
+    expect(stop).not.toThrow();
+    expect(window.fetch).toBe(locked);
+    expect(xhrPrototype.open).toBe(lockedOpen);
+    expect(xhrPrototype.send).toBe(nativeXhrMethods.send);
+    expect(xhrPrototype.setRequestHeader).toBe(nativeXhrMethods.setRequestHeader);
+    await expectPageNetworkWorks();
+    expect(loggedUrls()).toEqual([]);
+
+    expect(start).not.toThrow();
+    await expectEachRecordedOnce();
+  });
+
+  it('stay wrapped during a screenshot pause', async () => {
+    start();
+    const installed = [window.fetch, ...XHR_METHODS.map((method) => xhrPrototype[method])];
+    const current = () => [window.fetch, ...XHR_METHODS.map((method) => xhrPrototype[method])];
+    pauseForScreenshot();
+    expect(current()).toEqual(installed);
+    endScreenshotPause();
+    expect(current()).toEqual(installed);
+    await expectEachRecordedOnce();
+  });
+
+  it('are restored by a stop during a screenshot pause', () => {
+    start();
+    pauseForScreenshot();
+    stop();
+    expectPageNetworkUntouched();
+
+    endScreenshotPause();
+    expectPageNetworkUntouched();
+  });
+
+  it('do not read the response of a fetch that resolves after the stop', async () => {
+    start();
+    const inFlight = deferFetch();
+    const pending = window.fetch('https://app.test/in-flight');
+    stop();
+    const response = new Response('{"late":true}', { headers: { 'content-type': 'application/json' } });
+    const clone = vi.spyOn(response, 'clone');
+    inFlight.resolve(response);
+
+    expect(await pending).toBe(response);
+    expect(clone).not.toHaveBeenCalled();
+    expect(response.bodyUsed).toBe(false);
+    expect(await response.text()).toBe('{"late":true}');
+  });
+
+  it('do not read the response of a fetch that was in flight at the stop and resolves after a restart', async () => {
+    start();
+    const inFlight = deferFetch();
+    const pending = window.fetch('https://app.test/in-flight');
+    stop();
+    start();
+    const response = new Response('{"late":true}', { headers: { 'content-type': 'application/json' } });
+    const clone = vi.spyOn(response, 'clone');
+    inFlight.resolve(response);
+
+    expect(await pending).toBe(response);
+    expect(clone).not.toHaveBeenCalled();
+    expect(await response.text()).toBe('{"late":true}');
+    expect(loggedUrls()).toEqual([]);
+  });
+
+  it.each([
+    ['stopped', () => {}],
+    ['restarted', start],
+  ])('do not read the response of an XMLHttpRequest in flight at the stop (%s when it ends)', (label, afterStop) => {
+    start();
+    const xhr = sendXhr('https://app.test/in-flight');
+    const reads = countResponseTextReads(xhr, '{"late":true}');
+    stop();
+    afterStop();
+    xhr.respond('{"late":true}');
+
+    expect(reads()).toBe(0);
+    expect(xhr.responseText).toBe('{"late":true}');
+    expect(loggedUrls()).toEqual([]);
+  });
+
+  it('read a copy of the response while logging runs', async () => {
+    start();
+    const response = new Response('{"ok":true}', { headers: { 'content-type': 'application/json' } });
+    const clone = vi.spyOn(response, 'clone');
+    pageFetch.mockImplementationOnce(() => Promise.resolve(response));
+    await window.fetch('https://app.test/running');
+    const xhr = sendXhr('https://app.test/running-xhr');
+    const reads = countResponseTextReads(xhr, '{}');
+    xhr.respond('{}');
+
+    expect(clone).toHaveBeenCalledTimes(1);
+    expect(reads()).toBeGreaterThan(0);
+    expect(await response.text()).toBe('{"ok":true}');
+  });
+});
+
+describe('a config with enableNetworkLogs false after an app start', () => {
+  it('leaves fetch and XMLHttpRequest wrapped', () => {
+    Gleap.startNetworkLogger();
+    const wrapped = window.fetch;
+    const wrappedSend = xhrPrototype.send;
+    applyConfig({ enableNetworkLogs: false });
+
+    expect(window.fetch).toBe(wrapped);
+    expect(xhrPrototype.send).toBe(wrappedSend);
   });
 });
 
