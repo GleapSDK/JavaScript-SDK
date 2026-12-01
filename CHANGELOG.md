@@ -3,13 +3,13 @@
 ## 19.10.0
 
 ### Breaking changes
-- With **Network logs** off in the dashboard (also in a project that never set it), tickets no longer contain Resource Timing entries (request URLs). Turn the setting on or call `Gleap.startNetworkLogger()` before `Gleap.initialize()` to keep them.
-- Turning **Network logs** off also stops a running logger, restores `fetch` and `XMLHttpRequest`, and deletes its logs, unless the app called `Gleap.startNetworkLogger()`.
-- Resource Timing entries are left out until the project's settings are loaded.
-- `Gleap.destroy()` stops the network logger. Its logs are held back until the next `Gleap.initialize()` loads the settings.
+- With **Network logs** off in the dashboard (also in a project that never set it), tickets no longer contain Resource Timing entries (request URLs). Turn the setting on or call `Gleap.startNetworkLogger()` before `Gleap.initialize()` to keep them. ([#251](https://github.com/GleapSDK/JavaScript-SDK/pull/251))
+- Turning **Network logs** off also stops a running logger, restores `fetch` and `XMLHttpRequest`, and deletes its logs, unless the app called `Gleap.startNetworkLogger()`. ([#251](https://github.com/GleapSDK/JavaScript-SDK/pull/251))
+- Resource Timing entries are left out until the project's settings are loaded. ([#251](https://github.com/GleapSDK/JavaScript-SDK/pull/251))
+- `Gleap.destroy()` stops the network logger. Its logs are held back until the next `Gleap.initialize()` loads the settings. ([#251](https://github.com/GleapSDK/JavaScript-SDK/pull/251))
 
 ### Added
-- `Gleap.stopNetworkLogger()` turns network logging off, whatever the dashboard says. Call it before `Gleap.initialize()` to send no network data at all.
+- `Gleap.stopNetworkLogger()` turns network logging off, whatever the dashboard says. Call it before `Gleap.initialize()` to send no network data at all. ([#251](https://github.com/GleapSDK/JavaScript-SDK/pull/251))
 
 ## 19.9.2
 
