@@ -23,6 +23,7 @@ import { getCaptureCapabilities } from './GleapCaptureSettings';
 import { forwardSurveyAnalyticsEvent } from './GleapSurveyAnalyticsForwarder';
 import { bootstrapGleapFrame, loadFromGleapCache, runFunctionWhenDomIsReady, saveToGleapCache } from './GleapHelper';
 import { frameTargetOrigin, isSafeNavigationUrl, isScriptUrl } from './GleapMessageSecurity';
+import { openFrameLink } from './GleapTourStartPage';
 import { widgetExpandMinWidth, widgetLoaderMarkup, widgetMaxHeight } from './UI';
 
 // How long an injected messenger frame may take to ping before the watchdog steps in (per stage).
@@ -1344,9 +1345,7 @@ export default class GleapFrameManager {
       }
 
       if (data.name === 'open-url') {
-        const url = data.data;
-        const newTab = data.newTab ? true : false;
-        this.urlHandler(url, newTab);
+        openFrameLink(data, { openUrl: this.urlHandler, startTour: (id) => Gleap.startProductTour(id) });
       }
 
       if (data.name === 'start-product-tour') {
