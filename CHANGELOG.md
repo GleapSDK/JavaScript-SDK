@@ -1,5 +1,13 @@
 # Changelog
 
+## 19.10.1
+
+### Breaking changes
+- None.
+
+### Changed
+- A product tour started on its own start page starts right away, without reloading the page. This covers tours started from the AI chat and `Gleap.startProductTour(id, true)`. ([#259](https://github.com/GleapSDK/JavaScript-SDK/pull/259))
+
 ## 19.10.0
 
 ### Breaking changes
