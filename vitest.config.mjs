@@ -5,6 +5,8 @@ import { defineConfig } from 'vitest/config';
 export default defineConfig({
   test: {
     include: ['src/**/*.test.js', 'tools/**/*.test.mjs'],
+    // Stops the intervals a test file left running.
+    setupFiles: ['./vitest.setup.mjs'],
     // The page URL the tests were written against (Jest's default). Vitest's own default adds port 3000.
     environmentOptions: { jsdom: { url: 'http://localhost/' } },
     // Node's own Web Storage (on by default from Node 25) shadows jsdom's localStorage. Workers always run without it.
