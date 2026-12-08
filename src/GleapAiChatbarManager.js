@@ -1,4 +1,4 @@
-import {
+import Gleap, {
   GleapFrameManager,
   GleapConfigManager,
   GleapSession,
@@ -10,6 +10,7 @@ import GleapAgentToolManager from './GleapAgentToolManager';
 import GleapThemeManager from './GleapThemeManager';
 import { applyGleapCSPNonce, bootstrapGleapFrame, runFunctionWhenDomIsReady } from './GleapHelper';
 import { frameTargetOrigin } from './GleapMessageSecurity';
+import { openFrameLink } from './GleapTourStartPage';
 import { GLEAP_DEFAULT_REGION, GLEAP_REGIONS } from './GleapRegions';
 
 export default class GleapAiChatbarManager {
@@ -108,10 +109,9 @@ export default class GleapAiChatbarManager {
 
         // Open external links posted by the frame.
         if (data.name === 'open-url') {
-          const url = data.data;
-          const newTab = data.newTab ? true : false;
           try {
-            GleapFrameManager.getInstance().urlHandler(url, newTab);
+            const openUrl = GleapFrameManager.getInstance().urlHandler;
+            openFrameLink(data, { openUrl, startTour: (id) => Gleap.startProductTour(id) });
           } catch (e) {}
           return;
         }

@@ -45,6 +45,7 @@ import GleapTranslationManager from './GleapTranslationManager';
 import { injectStyledCSS } from './UI';
 import { normalizeSurveyOptions } from './GleapSurveyOptions';
 import { checkForHighlightParam, HIGHLIGHT_PARAM } from './GleapHighlight';
+import { isTourStartPage } from './GleapTourStartPage';
 
 if (
   typeof window !== 'undefined' &&
@@ -1726,7 +1727,7 @@ class Gleap {
     GleapSession.getInstance()
       .startProductTourConfig(tourId)
       .then((config) => {
-        if (checkStartUrl && config?.startURL && !window?.location?.href?.includes(config?.baseURL)) {
+        if (checkStartUrl && config?.startURL && !isTourStartPage(config.startURL, window.location.href)) {
           window.location.href = Gleap.buildTourStartUrl(config.startURL, tourId);
           return;
         }
