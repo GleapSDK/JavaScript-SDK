@@ -9,6 +9,7 @@ import Gleap, {
   GleapTabCommunication,
 } from './Gleap';
 import { formatRelativeTime, loadFromGleapCache, saveToGleapCache } from './GleapHelper';
+import { appendNotificationButtons, dismissNotificationCard } from './GleapNotificationButtons';
 import { checkPageRules } from './GleapPageFilter';
 import { loadIcon } from './UI';
 
@@ -423,6 +424,7 @@ export default class GleapNotificationManager {
               ${this.renderMeta(notification)}
             </div>
           </div>`;
+        appendNotificationButtons({ card: elem, notification, open: elem.onclick, close: () => dismissNotificationCard(this, notification) });
       }
       this.notificationContainer.appendChild(elem);
     }
@@ -481,6 +483,9 @@ export default class GleapNotificationManager {
           // bottom margin — the inter-card gap comes along for free.
           const heights = cards.map((card) => card.offsetHeight || 0);
           const frontHeight = heights[heights.length - 1];
+          // The front card's box ends above its reply buttons: no card behind may show between them.
+          const frontBox = cards[cards.length - 1].firstElementChild;
+          const frontVisible = (frontBox && frontBox.offsetHeight) || frontHeight - 12;
           let totalHeight = 0;
           let expandOffset = 0;
           for (let i = cards.length - 1; i >= 0; i--) {
@@ -493,7 +498,7 @@ export default class GleapNotificationManager {
             // and an unclipped card behind (a news cover) shines through it.
             cards[i].style.setProperty('--gleap-nstack-collapse', `${heights[i] - frontHeight - peek}px`);
             cards[i].style.setProperty('--gleap-nstack-expand', `${-expandOffset}px`);
-            const overhang = heights[i] - (frontHeight - 12);
+            const overhang = heights[i] - frontVisible;
             cards[i].style.setProperty(
               '--gleap-nstack-clip',
               depth > 0 && overhang > 0 ? `${overhang}px` : '-40px'

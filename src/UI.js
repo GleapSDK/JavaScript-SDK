@@ -1,5 +1,6 @@
 import GleapFeedbackButtonManager from './GleapFeedbackButtonManager';
 import { applyGleapCSPNonce } from './GleapHelper';
+import { notificationButtonStyles } from './GleapNotificationButtonStyles';
 
 const calculateShadeColor = function (col, amt) {
   col = col.replace(/^#/, '');
@@ -1512,6 +1513,8 @@ export const injectStyledCSS = (
     .gleap-notification-item-time {
       white-space: nowrap;
     }
+
+    ${notificationButtonStyles({ backgroundColor, textColor: contrastBackgroundColor, primaryColor, contrastColor, radius: buttonBorderRadius, isDarkMode })}
 
     .gleap-frame-container-inner {
       position: relative;

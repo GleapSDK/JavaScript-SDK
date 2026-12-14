@@ -4,9 +4,11 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import GleapSession from './GleapSession';
 import GleapFrameManager from './GleapFrameManager';
-import { appendNotificationButtons, notificationButtonStyles } from './GleapNotificationButtons';
+import { saveToGleapCache } from './GleapHelper';
+import { appendNotificationButtons, dismissNotificationCard } from './GleapNotificationButtons';
 
 vi.mock('./GleapSession', () => ({ __esModule: true, default: { getInstance: vi.fn() } }));
+vi.mock('./GleapHelper', () => ({ saveToGleapCache: vi.fn() }));
 vi.mock('./GleapFrameManager', () => ({ __esModule: true, default: { getInstance: vi.fn() } }));
 
 const SHARE_TOKEN = 'share-token-1';
@@ -214,19 +216,33 @@ describe('appendNotificationButtons', () => {
   });
 });
 
-describe('notificationButtonStyles', () => {
-  it('styles only its own class, in the colours it is given', () => {
-    const css = notificationButtonStyles({ backgroundColor: '#ffffff', textColor: '#111111', primaryColor: '#485bff', contrastColor: '#fefefe' });
+describe('dismissNotificationCard', () => {
+  const managerWith = (notifications) => ({
+    notifications,
+    unreadNotificationsKey: 'unread-notifications',
+    clearNotificationsForConversation: vi.fn(),
+    renderNotifications: vi.fn(),
+  });
 
-    expect(css).toContain('#485bff');
-    const selectors = css
-      .replace(/\/\*[\s\S]*?\*\//g, '')
-      .split('}')
-      .map((rule) => rule.split('{')[0].trim())
-      .filter((selector) => selector && !selector.startsWith('@'));
-    expect(selectors.length).toBeGreaterThan(0);
-    for (const selector of selectors) {
-      expect(selector).toMatch(/\.gleap-notification-item-button/);
-    }
+  it("clears a conversation's card the way a read conversation does, so other tabs drop it too", () => {
+    const card = notificationWith([]);
+    const manager = managerWith([card]);
+
+    dismissNotificationCard(manager, card);
+
+    expect(manager.clearNotificationsForConversation).toHaveBeenCalledWith(SHARE_TOKEN);
+  });
+
+  it('removes only this card when it has no conversation, and keeps the others stored', () => {
+    const card = notificationWith([], null);
+    const other = notificationWith([], null);
+    const manager = managerWith([other, card]);
+
+    dismissNotificationCard(manager, card);
+
+    expect(manager.notifications).toEqual([other]);
+    expect(saveToGleapCache).toHaveBeenCalledWith('unread-notifications', [other]);
+    expect(manager.renderNotifications).toHaveBeenCalledTimes(1);
+    expect(manager.clearNotificationsForConversation).not.toHaveBeenCalled();
   });
 });
