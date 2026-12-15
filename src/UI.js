@@ -1635,19 +1635,19 @@ export const injectStyledCSS = (
 
     .bb-notification-bubble {
       position: absolute;
-      top: -5px;
-      right: -5px;
-      min-width: 12px;
+      top: 0px;
+      right: -9px;
+      box-sizing: border-box;
+      min-width: 16px;
+      height: 16px;
       padding: 0px 4px;
-      height: 20px;
-      min-width: 20px;
-      border-radius: 20px;
-      background-color: red;
-      color: #fff;
+      border-radius: 9px;
+      background-color: #df2020;
+      color: #fafafa;
       font-size: 11px;
-      font-family: sans-serif;
+      font-weight: 700;
       text-align: center;
-      line-height: 20px;
+      line-height: 16px;
     }
 
     .bb-notification-bubble--hidden {
