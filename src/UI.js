@@ -1,6 +1,7 @@
 import GleapFeedbackButtonManager from './GleapFeedbackButtonManager';
 import { applyGleapCSPNonce } from './GleapHelper';
 import { notificationButtonStyles } from './GleapNotificationButtonStyles';
+import { notificationCardStyles } from './GleapNotificationCardStyles';
 
 const calculateShadeColor = function (col, amt) {
   col = col.replace(/^#/, '');
@@ -224,7 +225,7 @@ export const injectStyledCSS = (
   const smallAvatarRadius = Math.max(2, Math.round((avatarRadius * 20) / 32));
   const zIndexBase = 2147483600;
 
-  var bottomInfoOffset = 57 + buttonY;
+  var bottomInfoOffset = 54 + buttonY;
   if (buttonStyle === GleapFeedbackButtonManager.FEEDBACK_BUTTON_CLASSIC_BOTTOM) {
     bottomInfoOffset = buttonY + 15;
   } else if (buttonStyle && buttonStyle.includes('CLASSIC')) {
@@ -1089,7 +1090,8 @@ export const injectStyledCSS = (
     .gleap-notification-item-news,
     .gleap-notification-item-checklist {
       width: 100%;
-      animation-duration: 0.45s;
+      animation-duration: 0.4s;
+      animation-timing-function: cubic-bezier(0.4, 0, 0.2, 1);
       animation-fill-mode: both;
       animation-name: gleapNotificationIn;
     }
@@ -1100,12 +1102,12 @@ export const injectStyledCSS = (
       width: 100%;
       box-sizing: border-box;
       background-color: ${backgroundColor};
-      border-radius: ${containerRadius}px;
+      border-radius: ${borderRadius}px;
       /* A drop shadow alone cannot separate a dark card from a dark page, so
          the card also carries a hairline in the direction the theme needs. */
-      border: 1px solid ${isDarkMode ? 'rgba(255, 255, 255, 0.1)' : 'rgba(0, 0, 0, 0.04)'};
-      /* A barely-there contact shadow + a large, soft ambient throw. */
-      box-shadow: 0px 2px 6px rgba(0, 0, 0, 0.04), 0px 10px 30px rgba(0, 0, 0, 0.1);
+      border: 1px solid ${isDarkMode ? 'rgba(255, 255, 255, 0.1)' : 'rgba(0, 0, 0, 0.1)'};
+      /* A wide, soft ambient throw + a barely-there contact shadow. */
+      box-shadow: 0px 4px 28px rgba(9, 14, 21, 0.06), 0px 1px 4px rgba(9, 14, 21, 0.06);
       margin-bottom: 12px;
       cursor: pointer;
       transition: box-shadow 0.15s ease-out;
@@ -1114,7 +1116,7 @@ export const injectStyledCSS = (
     .gleap-notification-item-container:hover,
     .gleap-notification-item-news-container:hover,
     .gleap-notification-item-checklist-container:hover {
-      box-shadow: 0px 3px 8px rgba(0, 0, 0, 0.05), 0px 14px 38px rgba(0, 0, 0, 0.14);
+      box-shadow: 0px 6px 32px rgba(9, 14, 21, 0.1), 0px 1px 4px rgba(9, 14, 21, 0.08);
     }
 
     @keyframes gleapNotificationIn {
@@ -1203,56 +1205,6 @@ export const injectStyledCSS = (
       }
     }
 
-    /* Floats over the stack's top-right corner instead of taking a row of its
-       own above it, so the notifications read as one contained unit. */
-    .gleap-notification-close {
-      position: absolute;
-      top: -9px;
-      right: -9px;
-      border-radius: 100%;
-      width: 26px;
-      height: 26px;
-      background-color: ${backgroundColor};
-      box-shadow: 0px 2px 8px rgba(0, 0, 0, 0.18);
-      display: flex;
-      justify-content: center;
-      align-items: center;
-      cursor: pointer;
-      visibility: hidden;
-      pointer-events: none;
-      z-index: 1;
-    }
-
-    [dir=rtl].gleap-notification-container .gleap-notification-close {
-      left: -9px;
-      right: initial;
-    }
-
-    .gleap-notification-container:hover .gleap-notification-close {
-      visibility: visible;
-      pointer-events: auto;
-      animation-duration: 0.7s;
-      animation-fill-mode: both;
-      animation-name: bbFadeInOpacity;
-    }
-
-    @media only screen and (max-width: 450px) {
-      .gleap-notification-close {
-        visibility: visible;
-        pointer-events: auto;
-        animation-duration: 0.7s;
-        animation-fill-mode: both;
-        animation-name: bbFadeInOpacity;
-      }
-    }
-
-    .gleap-notification-close svg {
-      width: 40%;
-      height: 40%;
-      object-fit: contain;
-      fill: ${contrastBackgroundColor};
-    }
-
     .gleap-notification-item-checklist-container {
       display: flex;
       flex-direction: column;
@@ -1264,16 +1216,16 @@ export const injectStyledCSS = (
       display: flex;
       flex-direction: column;
       box-sizing: border-box;
-      padding: 16px;
+      padding: 14px;
       width: 100%;
       max-width: 100%;
     }
 
     .gleap-notification-item-checklist-content-title {
       color: ${contrastBackgroundColor};
-      font-size: 15px;
+      font-size: 14px;
       font-weight: 500;
-      line-height: 21px;
+      line-height: 1.4;
       margin-bottom: 10px;
       max-width: 100%;
       display: -webkit-box;
@@ -1297,9 +1249,9 @@ export const injectStyledCSS = (
 
     .gleap-notification-item-checklist-content-next {
       color: ${subTextColor};
-      font-size: 15px;
+      font-size: 14px;
       font-weight: normal;
-      line-height: 21px;
+      line-height: 1.4;
       margin-top: 10px;
       max-width: 100%;
       white-space: nowrap;
@@ -1316,7 +1268,7 @@ export const injectStyledCSS = (
     }
 
     .gleap-notification-item-checklist-content-next b {
-      font-size: 15px;
+      font-size: 14px;
       font-weight: normal;
       color: ${contrastBackgroundColor};
     }
@@ -1360,13 +1312,13 @@ export const injectStyledCSS = (
       flex-direction: column;
       box-sizing: border-box;
       width: 100%;
-      padding: 16px;
+      padding: 14px;
     }
 
     .gleap-notification-item-news-preview {
       color: ${subTextColor};
       font-size: 14px;
-      line-height: 21px;
+      line-height: 1.4;
       font-weight: 400;
       overflow-wrap: break-word;
       word-break: break-word;
@@ -1381,17 +1333,17 @@ export const injectStyledCSS = (
       display: flex;
       align-items: center;
       color: ${subTextColor};
-      font-size: 14px;
-      line-height: 21px;
+      font-size: 13px;
+      line-height: 1.4;
       font-weight: 400;
     }
 
     .gleap-notification-item-news-content-title {
       color: ${contrastBackgroundColor};
-      font-size: 15px;
+      font-size: 14px;
       font-weight: 500;
-      line-height: 21px;
-      margin-bottom: 6px;
+      line-height: 1.4;
+      margin-bottom: 4px;
       max-width: 100%;
       display: -webkit-box;
       -webkit-line-clamp: 3;
@@ -1433,88 +1385,28 @@ export const injectStyledCSS = (
       color: ${primaryColor};
     }
 
-    .gleap-notification-item-container {
-      display: flex;
-      align-items: flex-start;
-      padding: 16px;
-      font-size: 15px;
-      line-height: 21px;
-      color: ${contrastBackgroundColor};
-    }
-
-    .gleap-notification-item-avatar {
-      width: 32px;
-      height: 32px;
-      min-width: 32px;
-      border-radius: 100%;
-      object-fit: cover;
-      display: block;
-      margin-right: 10px;
-    }
-
-    /* The AI is a product, not a person — a rounded square reads as a logo and
-       keeps it distinct from the circular teammate avatars. Same split the
-       messenger makes in ChatMessageAuthor. */
-    .gleap-notification-item-avatar--bot {
-      border-radius: ${avatarRadius}px;
-    }
-
     .gleap-notification-item-news-sender-avatar--bot {
       border-radius: ${smallAvatarRadius}px;
     }
 
-    [dir=rtl] .gleap-notification-item-avatar {
-      margin-left: 10px;
-      margin-right: 0px !important;
-    }
+    ${notificationCardStyles({
+      backgroundColor,
+      textColor: isDarkMode ? contrastBackgroundColor : '#14161a',
+      metaColor: isDarkMode ? subTextColor : '#6c6f74',
+      tintColor: backgroundColorHover,
+      avatarRadius,
+      isDarkMode,
+    })}
 
-    /* min-width: 0 so a long unbroken word shrinks the body instead of pushing
-       the card past the container. */
-    .gleap-notification-item-body {
-      display: flex;
-      flex-direction: column;
-      flex: 1;
-      min-width: 0;
-    }
-
-    .gleap-notification-item-content {
-      line-height: 20px;
-      color: ${contrastBackgroundColor};
-      word-wrap: break-word;
-      word-break: break-word;
-      display: -webkit-box;
-      -webkit-line-clamp: 2;
-      -webkit-box-orient: vertical;
-      overflow: hidden;
-    }
-
-    .gleap-notification-item-meta {
-      display: flex;
-      align-items: center;
-      margin-top: 5px;
-      font-size: 13px;
-      line-height: 18px;
-      color: ${subTextColor};
-      overflow: hidden;
-    }
-
-    .gleap-notification-item-sender {
-      font-weight: 500;
-      white-space: nowrap;
-      overflow: hidden;
-      text-overflow: ellipsis;
-    }
-
-    .gleap-notification-item-meta-dot {
-      margin: 0px 5px;
-      opacity: 0.6;
-    }
-
-    .gleap-notification-item-time {
-      white-space: nowrap;
-    }
-
-    ${notificationButtonStyles({ backgroundColor, textColor: contrastBackgroundColor, primaryColor, contrastColor, radius: buttonBorderRadius, isDarkMode })}
+    ${notificationButtonStyles({
+      backgroundColor,
+      // A dark brand colour doubles as the label's colour; a light one would not read on a light card.
+      textColor: !isDarkMode && contrastColor !== contrastBackgroundColor ? calculateShadeColor(primaryColor, -60) : contrastBackgroundColor,
+      primaryColor,
+      contrastColor,
+      radius: buttonBorderRadius,
+      isDarkMode,
+    })}
 
     .gleap-frame-container-inner {
       position: relative;

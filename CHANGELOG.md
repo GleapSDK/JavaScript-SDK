@@ -6,7 +6,10 @@
 - None.
 
 ### Added
-- A chat message can show reply buttons under its notification card. A click sends the button's text as the contact's reply and opens the conversation, opens a link, or closes the card. The buttons are set up per chat message in the dashboard; a message without them looks as before.
+- A chat message can show reply buttons under its notification card. A click sends the button's text as the contact's reply and opens the conversation, opens a link, or closes the card. The buttons are set up per chat message in the dashboard.
+
+### Changed
+- Notification cards show the whole chat message instead of two lines, with tighter spacing and a softer border and shadow. A sender without a picture shows their initials.
 
 ## 19.10.1
 

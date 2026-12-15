@@ -18,7 +18,7 @@ export const notificationButtonStyles = (colors) => {
       display: flex;
       flex-wrap: wrap;
       justify-content: flex-end;
-      gap: 8px;
+      gap: 8px 4px;
       margin: -4px 0px 12px 0px;
     }
 
@@ -32,20 +32,20 @@ export const notificationButtonStyles = (colors) => {
       box-sizing: border-box;
       max-width: 100%;
       margin: 0px;
-      padding: 7px 14px;
-      border: 1px solid ${isDarkMode ? 'rgba(255, 255, 255, 0.1)' : 'rgba(0, 0, 0, 0.04)'};
+      padding: 10px 14px;
+      border: 1px solid ${isDarkMode ? 'rgba(255, 255, 255, 0.1)' : 'rgba(0, 0, 0, 0.07)'};
       border-radius: ${radius}px;
       background-color: ${backgroundColor};
       color: ${textColor};
       font-family: inherit;
       font-size: 14px;
-      font-weight: 500;
-      line-height: 20px;
+      font-weight: 400;
+      line-height: 14px;
       white-space: nowrap;
       overflow: hidden;
       text-overflow: ellipsis;
       cursor: pointer;
-      box-shadow: 0px 2px 6px rgba(0, 0, 0, 0.04), 0px 6px 18px rgba(0, 0, 0, 0.08);
+      box-shadow: 0px 4px 28px rgba(9, 14, 21, 0.06), 0px 1px 4px rgba(9, 14, 21, 0.06);
       transition: background-color 0.15s ease-out, color 0.15s ease-out, border-color 0.15s ease-out;
       -webkit-tap-highlight-color: transparent;
     }
