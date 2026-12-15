@@ -7,6 +7,7 @@ import {
   GleapSession,
 } from './Gleap';
 import { loadIcon } from './UI';
+import { syncHolidayHat } from './GleapHolidayHat';
 
 export default class GleapFeedbackButtonManager {
   feedbackButton = null;
@@ -338,5 +339,7 @@ export default class GleapFeedbackButtonManager {
     if (flowConfig.hideForGuests === true && !GleapSession.getInstance().isUser()) {
       this.feedbackButton.classList.add('bb-feedback-button--hidden');
     }
+
+    syncHolidayHat({ button: this.feedbackButton, flowConfig });
   }
 }
