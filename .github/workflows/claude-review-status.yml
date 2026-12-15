@@ -1,0 +1,41 @@
+name: Claude review status
+
+# Moves a pull request's message in the review channel when the pull request closes: merged, so it
+# waits for the deploy, or closed without a merge. The review itself is claude-review.yml's.
+#
+# pull_request_target runs the default branch's copy of this file and of the script, and nothing
+# from the pull request is checked out or run.
+on:
+  pull_request_target:
+    types: [closed]
+
+permissions: {}
+
+jobs:
+  closed:
+    # Only what merges into the default branch is released, and only that gets a review.
+    if: ${{ github.event.pull_request.base.ref == github.event.repository.default_branch }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 2
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          sparse-checkout: .github/claude-review
+      - name: Tell Slack
+        shell: bash
+        env:
+          SLACK_BOT_TOKEN: ${{ secrets.SLACK_CODE_REVIEWS_BOT_TOKEN }}
+          SLACK_CHANNEL: ${{ vars.SLACK_CODE_REVIEWS_CHANNEL }}
+          GH_REPO: ${{ github.repository }}
+          MERGED: ${{ github.event.pull_request.merged }}
+        run: |
+          # Every merge gets a message, reviewed or not: it is about to go live. Cloudflare Workers Builds
+          # deploys master by itself, so no workflow here can report "Deployed" afterwards.
+          if [[ "$MERGED" == "true" ]]; then
+            bash .github/claude-review/slack-status.sh set --quiet merged "🟣" "Merged" "Cloudflare publishes it to sdk.gleap.io/latest within minutes; npm gets it with the next release."
+          else
+            bash .github/claude-review/slack-status.sh set --quiet --existing closed "⚪" "Closed without a merge"
+          fi

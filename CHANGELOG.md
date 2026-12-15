@@ -6,10 +6,18 @@
 - None.
 
 ### Added
-- A chat message can show reply buttons under its notification card. A click sends the button's text as the contact's reply and opens the conversation, opens a link, or closes the card. The buttons are set up per chat message in the dashboard.
+- A chat message can show reply buttons under its notification card. A click sends the button's text as the contact's reply and opens the conversation, opens a link, or closes the card. The buttons are set up per chat message in the dashboard. ([#266](https://github.com/GleapSDK/JavaScript-SDK/pull/266))
 
 ### Changed
-- Notification cards show the whole chat message instead of two lines, with tighter spacing and a softer border and shadow. A sender without a picture shows their initials.
+- Notification cards show the whole chat message instead of two lines, with tighter spacing and a softer border and shadow. A sender without a picture shows their initials. ([#266](https://github.com/GleapSDK/JavaScript-SDK/pull/266))
+
+## 19.11.0
+
+### Breaking changes
+- None.
+
+### Added
+- The round launcher wears a Santa hat while **Decorate the widget** is on under **Widget > Look**, from 1 December to 6 January. The classic launcher and a hidden launcher get none. ([#267](https://github.com/GleapSDK/JavaScript-SDK/pull/267))
 
 ## 19.10.1
 
