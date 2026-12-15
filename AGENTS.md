@@ -23,7 +23,7 @@ npm run test:smoke                   # Playwright on the built bundles: globals,
 
 Unit tests run in node; a test file that needs a DOM starts with a `@vitest-environment jsdom` docblock. `npm run test:smoke` needs a build first and, once per machine, `npx playwright install --only-shell chromium`. Several sessions share this machine, so locally run only what you touched: `npx vitest related <changed files> --run`, never the full suite.
 
-CI (`.github/workflows/ci.yml`) runs the tests, the typings check, the build, the smoke tests and `npm pack --dry-run` on every PR and push to `master`. `.github/workflows/quality.yml` runs the quality check on PRs.
+CI (`.github/workflows/ci.yml`) runs the tests, the typings check, the build, the smoke tests and `npm pack --dry-run` on every PR and push to `master`. `.github/workflows/quality.yml` runs the quality check on PRs. `.github/workflows/claude-review.yml` reviews every PR with Claude (`.github/claude-review/`): a finding requests changes, a clean review approves. Nothing merges by itself here: a person merges.
 
 Done means the tests that reach your change pass, the quality check passes, and CI is green. Also run `npm run typecheck` when `index.d.ts` changed, and `npm run build` then `npm run test:smoke` when the change touches the public API, what runs when the bundle loads, a dependency, or the build. Say which commands you ran and what they printed.
 

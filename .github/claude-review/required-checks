@@ -1,0 +1,6 @@
+# The checks that must pass before Claude merges a pull request, one name per line.
+# The base branch has to require every one of them, or nothing is merged automatically.
+# master requires none today, so an approved pull request waits for a person to merge it:
+# a merge here reaches every page that loads sdk.gleap.io/latest.
+Test, build and pack
+quality
