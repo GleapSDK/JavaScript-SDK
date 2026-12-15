@@ -11,6 +11,9 @@
 ### Changed
 - Notification cards show the whole chat message instead of two lines, with tighter spacing and a softer border and shadow. A sender without a picture shows their initials. ([#266](https://github.com/GleapSDK/JavaScript-SDK/pull/266))
 
+### Fixed
+- The launcher's unread badge is round for one digit instead of oval. ([#266](https://github.com/GleapSDK/JavaScript-SDK/pull/266))
+
 ## 19.11.0
 
 ### Breaking changes
