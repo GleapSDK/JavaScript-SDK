@@ -1,5 +1,13 @@
 # Changelog
 
+## 19.11.0
+
+### Breaking changes
+- None.
+
+### Added
+- The round launcher wears a Santa hat while **Decorate the widget** is on under **Widget > Look**, from 1 December to 6 January. The classic launcher and a hidden launcher get none. ([#267](https://github.com/GleapSDK/JavaScript-SDK/pull/267))
+
 ## 19.10.1
 
 ### Breaking changes
