@@ -1,0 +1,311 @@
+name: Claude review
+
+# Reviews every pull request with Claude. No bug and no note: it is approved and merged once the
+# required checks pass. A finding requests changes. The label no-auto-merge keeps the bot from
+# merging a pull request.
+#
+# Slack: every pull request has one message in the review channel that follows it from "Reviewing"
+# to "Deployed" (.github/claude-review/slack-status.sh; the merge is claude-review-status.yml's and
+# the deploy the deploy workflow's). That needs the secret SLACK_CODE_REVIEWS_BOT_TOKEN and the
+# variable SLACK_CODE_REVIEWS_CHANNEL. Without them only what is not a clean pass is announced,
+# through the webhook SLACK_CODE_REVIEWS_WEBHOOK.
+#
+# pull_request_target runs the default branch's copy of this file, of the prompt and of the verdict
+# script, so a pull request cannot change its own reviewer. In return this workflow must never
+# install, build or run anything from the pull request: its code is checked out as data into pr/.
+#
+# Approving and merging is done as the reviewer GitHub App (secrets REVIEWER_APP_CLIENT_ID and
+# REVIEWER_APP_PRIVATE_KEY): a merge made with the built-in token starts no workflows, so it would
+# never deploy. Without those secrets the built-in token approves and nothing is merged.
+on:
+  pull_request_target:
+    # edited: only for a changed base branch (see the reset job), so retargeting a PR is reviewed.
+    # labeled / unlabeled: only for the no-auto-merge label.
+    types: [opened, reopened, synchronize, ready_for_review, edited, labeled, unlabeled]
+
+permissions: {}
+
+# A new review cancels the one still running for the same PR. Events that start no review (a title
+# edit, the label being added, any other label) get a group of their own, so they cancel nothing.
+concurrency:
+  group: >-
+    claude-review-${{ github.event.pull_request.number }}-${{
+    ((github.event.action == 'edited' && !github.event.changes.base)
+    || github.event.action == 'labeled'
+    || (github.event.action == 'unlabeled' && github.event.label.name != 'no-auto-merge'))
+    && github.run_id || 'review' }}
+  cancel-in-progress: true
+
+env:
+  HOLD_LABEL: no-auto-merge
+
+jobs:
+  # The label was added, or the PR now targets another branch: take the pending merge back at once.
+  # No review is needed for that, and it is safe for any PR, so it has no other conditions.
+  hold:
+    if: >-
+      ${{ (github.event.action == 'labeled' && github.event.label.name == 'no-auto-merge')
+      || (github.event.action == 'edited' && github.event.changes.base
+      && github.event.pull_request.base.ref != github.event.repository.default_branch) }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 2
+    permissions:
+      # contents: the checkout of the Slack script.
+      contents: read
+      pull-requests: write
+    env:
+      HAS_APP: ${{ secrets.REVIEWER_APP_CLIENT_ID != '' }}
+    steps:
+      - uses: actions/create-github-app-token@f418cff399f7aef4c2f0ad47e25ca7a6abbdd6fc # v3.4.0
+        id: app
+        if: ${{ env.HAS_APP == 'true' }}
+        with:
+          client-id: ${{ secrets.REVIEWER_APP_CLIENT_ID }}
+          private-key: ${{ secrets.REVIEWER_APP_PRIVATE_KEY }}
+          # Only what this job uses, whatever the App is allowed elsewhere.
+          permission-pull-requests: write
+          permission-contents: write
+      - name: Switch auto-merge off
+        shell: bash
+        env:
+          GH_TOKEN: ${{ steps.app.outputs.token || github.token }}
+          PR: repos/${{ github.repository }}/pulls/${{ github.event.pull_request.number }}
+          DISABLE_AUTO_MERGE: 'mutation($id: ID!) { disablePullRequestAutoMerge(input: {pullRequestId: $id}) { clientMutationId } }'
+        run: |
+          pull="$(gh api "$PR")"
+          if [[ "$(jq -r '.auto_merge != null' <<< "$pull")" == "true" ]]; then
+            gh api graphql -f id="$(jq -r .node_id <<< "$pull")" -f query="$DISABLE_AUTO_MERGE" > /dev/null
+          fi
+      # A message that says "Approved, merges once the checks pass" is no longer true. Any other
+      # state still is: the label changes nothing about a review that asks for a fix or a person.
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        if: ${{ github.event.action == 'labeled' }}
+        continue-on-error: true
+        with:
+          persist-credentials: false
+          sparse-checkout: .github/claude-review
+      - name: Tell Slack that the merge is on hold
+        if: ${{ github.event.action == 'labeled' }}
+        shell: bash
+        env:
+          SLACK_BOT_TOKEN: ${{ secrets.SLACK_CODE_REVIEWS_BOT_TOKEN }}
+          SLACK_CHANNEL: ${{ vars.SLACK_CODE_REVIEWS_CHANNEL }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          bash .github/claude-review/slack-status.sh set --quiet --if-state approved held "🟡" "Waiting for a merge" \
+            "Approved. It carries the $HOLD_LABEL label, so merge it by hand." \
+            || echo "The Slack message could not be sent."
+
+  # Before every review the bot takes back what it decided last time: the pending merge first, then
+  # its reviews. Its own job: it must happen even when the review fails or is cancelled.
+  reset:
+    # Forks get no review and no secret; drafts are reviewed once they are ready. Only PRs into the
+    # default branch: an approval elsewhere would still count after the PR is retargeted.
+    # Removing the label starts a fresh review; adding it is the hold job's.
+    if: >-
+      ${{ !github.event.pull_request.draft
+      && github.event.pull_request.head.repo.full_name == github.repository
+      && github.event.pull_request.base.ref == github.event.repository.default_branch
+      && (github.event.action != 'edited' || github.event.changes.base)
+      && github.event.action != 'labeled'
+      && (github.event.action != 'unlabeled' || github.event.label.name == 'no-auto-merge') }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 2
+    permissions:
+      # contents: the checkout of the Slack script.
+      contents: read
+      pull-requests: write
+    env:
+      HAS_APP: ${{ secrets.REVIEWER_APP_CLIENT_ID != '' }}
+    steps:
+      - uses: actions/create-github-app-token@f418cff399f7aef4c2f0ad47e25ca7a6abbdd6fc # v3.4.0
+        id: app
+        if: ${{ env.HAS_APP == 'true' }}
+        with:
+          client-id: ${{ secrets.REVIEWER_APP_CLIENT_ID }}
+          private-key: ${{ secrets.REVIEWER_APP_PRIVATE_KEY }}
+          # Only what this job uses, whatever the App is allowed elsewhere.
+          permission-pull-requests: write
+          permission-contents: write
+      - name: Take back the pending merge and the bot's earlier reviews
+        # bash with pipefail: a failed listing must fail the job, not look like "nothing to dismiss".
+        shell: bash
+        env:
+          GH_TOKEN: ${{ steps.app.outputs.token || github.token }}
+          # The App's reviews, and those the built-in token posted before the App took over.
+          BOTS: ${{ steps.app.outputs.app-slug }}[bot] github-actions[bot]
+          PR: repos/${{ github.repository }}/pulls/${{ github.event.pull_request.number }}
+          DISABLE_AUTO_MERGE: 'mutation($id: ID!) { disablePullRequestAutoMerge(input: {pullRequestId: $id}) { clientMutationId } }'
+        run: |
+          pull="$(gh api "$PR")"
+          if [[ "$(jq -r '.auto_merge != null' <<< "$pull")" == "true" ]]; then
+            gh api graphql -f id="$(jq -r .node_id <<< "$pull")" -f query="$DISABLE_AUTO_MERGE" > /dev/null
+          fi
+          gh api "$PR/reviews" --paginate \
+            --jq '.[] | select(.state == "APPROVED" or .state == "CHANGES_REQUESTED") | [.id, .user.login] | @tsv' \
+            | while IFS=$'\t' read -r id login; do
+                case " $BOTS " in *" $login "*) ;; *) continue ;; esac
+                gh api -X PUT "$PR/reviews/$id/dismissals" -f event=DISMISS \
+                  -f message="New commits; reviewing again." > /dev/null
+              done
+      # The base branch's copy of the script, like everything else here. Bot-authored pull requests
+      # get no review, so nothing would ever move their message on. The review needs this job to
+      # succeed, and Slack must not hold it back: a failed checkout only loses the message.
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        if: ${{ github.event.pull_request.user.type != 'Bot' }}
+        continue-on-error: true
+        with:
+          persist-credentials: false
+          sparse-checkout: .github/claude-review
+      - name: Tell Slack that the review started
+        if: ${{ github.event.pull_request.user.type != 'Bot' }}
+        shell: bash
+        env:
+          SLACK_BOT_TOKEN: ${{ secrets.SLACK_CODE_REVIEWS_BOT_TOKEN }}
+          SLACK_CHANNEL: ${{ vars.SLACK_CODE_REVIEWS_CHANNEL }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          # A failed post must not hold the review back.
+          bash .github/claude-review/slack-status.sh set --quiet reviewing "🔎" "Reviewing" \
+            || echo "The Slack message could not be sent."
+
+  review:
+    needs: reset
+    # Bot-authored pull requests (Dependabot) are left to a person: the action refuses them.
+    if: ${{ needs.reset.result == 'success' && github.event.pull_request.user.type != 'Bot' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    permissions:
+      contents: read
+      pull-requests: read
+    outputs:
+      verdict: ${{ steps.claude.outputs.structured_output }}
+    steps:
+      # The base branch at the root: Claude's configuration and the prompt come from here.
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.event.pull_request.head.sha }}
+          path: pr
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Prepare the diff and the prompt
+        id: prompt
+        shell: bash
+        env:
+          PR_NUMBER: ${{ github.event.pull_request.number }}
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+        run: |
+          # The model gets the diff as a file and no shell at all.
+          git -C pr diff --no-ext-diff --no-textconv "$BASE_SHA...$HEAD_SHA" > pr.diff
+          # Claude Code loads these as instructions when it reads files next to them. In pr/ they
+          # are the pull request's text, so they go; their changes are still in pr.diff.
+          find pr -path pr/.git -prune -o -type d -name .claude -prune -exec rm -rf {} +
+          find pr -path pr/.git -prune -o \( -name CLAUDE.md -o -name CLAUDE.local.md -o -name AGENTS.md \) -exec rm -f {} +
+          # A link could point the reader at files outside the checkout.
+          find pr -type l -delete
+          rm -rf pr/.git
+          {
+            echo 'text<<CLAUDE_REVIEW_PROMPT_END'
+            cat .github/claude-review/prompt.md
+            echo
+            # What this repository is prone to. A repository without the file gets the core alone.
+            echo '## This repository'
+            echo
+            if [[ -f .github/claude-review/repo.md ]]; then
+              cat .github/claude-review/repo.md
+            else
+              echo 'No section for this repository yet. Use its CLAUDE.md, AGENTS.md and .claude/rules/.'
+            fi
+            echo
+            echo "Pull request #$PR_NUMBER. Base SHA: $BASE_SHA. Head SHA: $HEAD_SHA."
+            echo 'CLAUDE_REVIEW_PROMPT_END'
+          } >> "$GITHUB_OUTPUT"
+      - uses: anthropics/claude-code-action@4411a9e9b0283becf4b924f7bce360fd7756c78c # v1.0.290
+        id: claude
+        with:
+          anthropic_api_key: ${{ secrets.ANTHROPIC_API_KEY }}
+          github_token: ${{ github.token }}
+          prompt: ${{ steps.prompt.outputs.text }}
+          # dontAsk makes allowedTools a strict list; the action's default mode would not.
+          claude_args: |
+            --model claude-fable-5-2
+            --max-turns 60
+            --permission-mode dontAsk
+            --allowedTools "Read,Grep,Glob"
+            --disallowedTools "Bash,Edit,Write,NotebookEdit,WebFetch,WebSearch,Read(//proc/**),Read(//home/runner/.claude/**)"
+            --json-schema '{"type":"object","additionalProperties":false,"required":["verdict","outcome","checks","findings","notes","not_verified"],"properties":{"verdict":{"type":"string","enum":["pass","fail"]},"outcome":{"type":"string"},"checks":{"type":"array","minItems":1,"items":{"type":"object","additionalProperties":false,"required":["category","subject","result","note"],"properties":{"category":{"type":"string","enum":["logic","security","error-handling","data","contract","concurrency","performance","deploy"]},"subject":{"type":"string"},"result":{"type":"string","enum":["ok","issue","not_verified"]},"note":{"type":"string"}}}},"not_verified":{"type":"array","items":{"type":"string"}},"findings":{"type":"array","items":{"type":"object","additionalProperties":false,"required":["file","line","title","failure_scenario"],"properties":{"file":{"type":"string"},"line":{"type":"integer"},"title":{"type":"string"},"failure_scenario":{"type":"string"}}}},"notes":{"type":"array","maxItems":5,"items":{"type":"object","additionalProperties":false,"required":["file","line","title","detail"],"properties":{"file":{"type":"string"},"line":{"type":"integer"},"title":{"type":"string"},"detail":{"type":"string"}}}}}}'
+
+  # A fixed script posts the review, merges a clean pass and tells Slack about the rest. It gets the
+  # model's answer as data and holds no Anthropic key.
+  verdict:
+    needs: review
+    if: ${{ needs.review.result == 'success' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 2
+    permissions:
+      contents: read
+      pull-requests: write
+    env:
+      HAS_APP: ${{ secrets.REVIEWER_APP_CLIENT_ID != '' }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          sparse-checkout: .github/claude-review
+      - uses: actions/create-github-app-token@f418cff399f7aef4c2f0ad47e25ca7a6abbdd6fc # v3.4.0
+        id: app
+        if: ${{ env.HAS_APP == 'true' }}
+        with:
+          client-id: ${{ secrets.REVIEWER_APP_CLIENT_ID }}
+          private-key: ${{ secrets.REVIEWER_APP_PRIVATE_KEY }}
+          # Only what this job uses, whatever the App is allowed elsewhere. Merging needs contents.
+          permission-pull-requests: write
+          permission-contents: write
+          permission-checks: read
+      - name: Post the review
+        env:
+          GH_TOKEN: ${{ steps.app.outputs.token || github.token }}
+          GH_REPO: ${{ github.repository }}
+          PR_NUMBER: ${{ github.event.pull_request.number }}
+          REVIEWED_SHA: ${{ github.event.pull_request.head.sha }}
+          VERDICT_JSON: ${{ needs.review.outputs.verdict }}
+          # Only the App may merge: its merge starts CI and the deploy, the built-in token's would not.
+          AUTO_MERGE: ${{ steps.app.outputs.token && 'on' || '' }}
+          BOT_LOGINS: ${{ steps.app.outputs.app-slug }}[bot] github-actions[bot]
+          SLACK_BOT_TOKEN: ${{ secrets.SLACK_CODE_REVIEWS_BOT_TOKEN }}
+          SLACK_CHANNEL: ${{ vars.SLACK_CODE_REVIEWS_CHANNEL }}
+          SLACK_WEBHOOK_URL: ${{ secrets.SLACK_CODE_REVIEWS_WEBHOOK }}
+        run: bash .github/claude-review/verdict.sh
+
+  # A job failed: the review did not finish, or a pending merge could not be taken back. Say so in
+  # Slack, because nothing on the PR shows it.
+  notify-failure:
+    needs: [hold, reset, review, verdict]
+    if: >-
+      ${{ always() && (needs.hold.result == 'failure' || needs.reset.result == 'failure'
+      || needs.review.result == 'failure' || needs.verdict.result == 'failure') }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 2
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          sparse-checkout: .github/claude-review
+      - name: Tell Slack
+        shell: bash
+        env:
+          SLACK_BOT_TOKEN: ${{ secrets.SLACK_CODE_REVIEWS_BOT_TOKEN }}
+          SLACK_CHANNEL: ${{ vars.SLACK_CODE_REVIEWS_CHANNEL }}
+          SLACK_WEBHOOK_URL: ${{ secrets.SLACK_CODE_REVIEWS_WEBHOOK }}
+          GH_REPO: ${{ github.repository }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+        run: |
+          bash .github/claude-review/slack-status.sh set failed "⚠️" "Review failed" \
+            "A job of the reviewer failed, so the review or the auto-merge state on the PR may be out of date. Re-run it or review by hand." \
+            || echo "The Slack message could not be sent."

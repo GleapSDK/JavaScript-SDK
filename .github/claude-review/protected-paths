@@ -1,0 +1,15 @@
+# Paths, one regular expression per line, whose pull requests Claude never approves.
+# Added to the built-in list in verdict.sh. Here: the build and its browser targets, dependencies,
+# deploy config, built bundles and releases, the public typings, and the checks themselves, which
+# AGENTS.md says need a person.
+^webpack\.config\.js$
+^babel\.config\.js$
+^package\.json$
+^package-lock\.json$
+^wrangler\.jsonc$
+^published/
+^build/
+^index\.d\.ts$
+^\.githooks/
+^tools/quality/
+^scripts/
