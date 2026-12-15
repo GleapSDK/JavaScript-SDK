@@ -9,7 +9,7 @@
 - A chat message can show reply buttons under its notification card. A click sends the button's text as the contact's reply and opens the conversation, opens a link, or closes the card. The buttons are set up per chat message in the dashboard. ([#266](https://github.com/GleapSDK/JavaScript-SDK/pull/266))
 
 ### Changed
-- Notification cards show the whole chat message instead of two lines, with tighter spacing and a softer border and shadow. A sender without a picture shows their initials. ([#266](https://github.com/GleapSDK/JavaScript-SDK/pull/266))
+- Notification cards show up to 15 lines of a chat message instead of two, with tighter spacing and a softer border and shadow. A sender without a picture shows their initials. ([#266](https://github.com/GleapSDK/JavaScript-SDK/pull/266))
 
 ### Fixed
 - The launcher's unread badge is round for one digit instead of oval and sits in a small cut-out of the launcher. ([#266](https://github.com/GleapSDK/JavaScript-SDK/pull/266))

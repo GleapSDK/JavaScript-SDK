@@ -138,16 +138,46 @@ const notificationMessageStyles = ({ textColor, metaColor }) => `
       min-width: 0;
     }
 
-    /* The message as written, line breaks included; a very long one scrolls. */
+    /* The message as written, line breaks included. A very long one ends on a
+       whole line with an ellipsis; the conversation behind the card has the rest. */
     .gleap-notification-item-content {
       color: ${textColor};
       line-height: 1.4;
       word-wrap: break-word;
       word-break: break-word;
       white-space: pre-line;
-      max-height: 300px;
-      overflow-y: auto;
+      display: -webkit-box;
+      -webkit-box-orient: vertical;
+      -webkit-line-clamp: 15;
+      overflow: hidden;
       margin-bottom: 3px;
+    }
+
+    /* Fewer lines in a short window (a phone held sideways), so the card, its
+       buttons and the launcher stay on screen: about 240px of them around
+       19.6px lines. */
+    @media only screen and (max-height: 539px) {
+      .gleap-notification-item-content {
+        -webkit-line-clamp: 11;
+      }
+    }
+
+    @media only screen and (max-height: 459px) {
+      .gleap-notification-item-content {
+        -webkit-line-clamp: 8;
+      }
+    }
+
+    @media only screen and (max-height: 399px) {
+      .gleap-notification-item-content {
+        -webkit-line-clamp: 5;
+      }
+    }
+
+    @media only screen and (max-height: 339px) {
+      .gleap-notification-item-content {
+        -webkit-line-clamp: 3;
+      }
     }
 
     .gleap-notification-item-meta {
