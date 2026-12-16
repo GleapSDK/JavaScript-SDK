@@ -399,7 +399,7 @@ export default class GleapNotificationManager {
           <div class="gleap-notification-item-checklist-container">
             <div class="gleap-notification-item-checklist-content">
               <div class="gleap-notification-item-checklist-content-title">
-                ${notification.data.text}
+                ${notificationTextMarkup(notification.data.text)}
               </div>
               <div class="gleap-notification-item-checklist-content-progress">
                 <div class="gleap-notification-item-checklist-content-progress-inner" style="width: ${progress}%;"></div>
@@ -411,7 +411,7 @@ export default class GleapNotificationManager {
                     stroke="currentColor" stroke-width="2"
                     stroke-linecap="round" stroke-linejoin="round"/>
                 </svg>
-                ${notification.data.nextStepTitle}
+                ${notificationTextMarkup(notification.data.nextStepTitle)}
               </div>
             </div>
           </div>`;
@@ -554,7 +554,7 @@ export default class GleapNotificationManager {
     const parts = [];
 
     if (sender && sender.name) {
-      parts.push(`<span class="gleap-notification-item-sender">${sender.name}</span>`);
+      parts.push(`<span class="gleap-notification-item-sender">${notificationTextMarkup(sender.name)}</span>`);
     }
 
     const time = formatRelativeTime(
@@ -580,13 +580,13 @@ export default class GleapNotificationManager {
   renderDescription(notification) {
     const { previewText, sender } = notification.data;
     if (previewText && previewText.length > 0) {
-      return previewText;
+      return notificationTextMarkup(previewText);
     } else if (sender) {
       // Return HTML for the sender name + optional image
       return `
         <div class="gleap-notification-item-news-sender">
           ${notificationAvatarMarkup(sender, 'gleap-notification-item-news-sender-avatar')}
-          ${sender.name}
+          ${notificationTextMarkup(sender.name)}
         </div>
       `;
     }
