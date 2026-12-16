@@ -1,5 +1,13 @@
 # Changelog
 
+## Unreleased
+
+### Breaking changes
+- None.
+
+### Changed
+- The build uses `fflate` 0.4.9, which fixes a hang on malformed ZIP files in code the SDK does not call. The bundles are unchanged. ([#280](https://github.com/GleapSDK/JavaScript-SDK/pull/280))
+
 ## 19.12.0
 
 ### Breaking changes
