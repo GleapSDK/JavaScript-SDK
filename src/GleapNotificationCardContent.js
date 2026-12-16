@@ -62,10 +62,10 @@ export const notificationAvatarMarkup = (sender, className) => {
   if (!sender || !sender.profileImageUrl) {
     return '';
   }
-  // A quote in a display name would otherwise close the alt attribute.
-  const alt = String(sender.name || '').replace(/"/g, '&quot;');
+  // A quote or a bracket in the name or the address must not end its attribute.
+  const alt = notificationTextMarkup(sender.name);
   const classes = sender.isBot ? `${className} ${className}--bot` : className;
-  return `<img class="${classes}" src="${sender.profileImageUrl}" alt="${alt}" />`;
+  return `<img class="${classes}" src="${notificationTextMarkup(sender.profileImageUrl)}" alt="${alt}" />`;
 };
 
 /**

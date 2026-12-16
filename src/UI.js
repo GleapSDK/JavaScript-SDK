@@ -1656,12 +1656,12 @@ export const injectStyledCSS = (
 
     /* The unread badge sits in a bite cut out of the launcher, so the page shows between the two.
        The shadow moves to the button, where the bite does not cut it. */
-    .bb-feedback-button:has(> .bb-notification-bubble:not(.bb-notification-bubble--hidden)) {
+    .bb-feedback-button.bb-feedback-button--has-badge {
       border-radius: 48px;
       box-shadow: 0px 1px 3px rgba(0, 0, 0, 0.15), 0px 0px 20px rgba(0, 0, 0, 0.1);
     }
 
-    .bb-feedback-button-icon:has(+ .bb-notification-bubble:not(.bb-notification-bubble--hidden)) {
+    .bb-feedback-button.bb-feedback-button--has-badge .bb-feedback-button-icon {
       box-shadow: none;
       -webkit-mask-image: radial-gradient(circle at 49px 8px, transparent 10px, #000 10.5px);
       mask-image: radial-gradient(circle at 49px 8px, transparent 10px, #000 10.5px);
