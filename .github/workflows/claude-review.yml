@@ -226,13 +226,22 @@ jobs:
           } >> "$GITHUB_OUTPUT"
       - uses: anthropics/claude-code-action@4411a9e9b0283becf4b924f7bce360fd7756c78c # v1.0.290
         id: claude
+        # The model is reached through OpenRouter. Claude Code sends the key as a bearer token
+        # (ANTHROPIC_AUTH_TOKEN); the action does not start without anthropic_api_key, so the same
+        # key is passed there too. Which providers may serve the model is set on the key at
+        # OpenRouter: a request from Claude Code cannot choose.
+        env:
+          ANTHROPIC_BASE_URL: https://openrouter.ai/api
+          ANTHROPIC_AUTH_TOKEN: ${{ secrets.OPENROUTER_API_KEY }}
+          # Claude Code's small background requests, under OpenRouter's name for the model.
+          ANTHROPIC_DEFAULT_HAIKU_MODEL: anthropic/claude-haiku-5.5
         with:
-          anthropic_api_key: ${{ secrets.ANTHROPIC_API_KEY }}
+          anthropic_api_key: ${{ secrets.OPENROUTER_API_KEY }}
           github_token: ${{ github.token }}
           prompt: ${{ steps.prompt.outputs.text }}
           # dontAsk makes allowedTools a strict list; the action's default mode would not.
           claude_args: |
-            --model claude-fable-5-2
+            --model anthropic/claude-fable-5.2
             --max-turns 60
             --permission-mode dontAsk
             --allowedTools "Read,Grep,Glob"
@@ -240,7 +249,7 @@ jobs:
             --json-schema '{"type":"object","additionalProperties":false,"required":["verdict","outcome","checks","findings","notes","not_verified"],"properties":{"verdict":{"type":"string","enum":["pass","fail"]},"outcome":{"type":"string"},"checks":{"type":"array","minItems":1,"items":{"type":"object","additionalProperties":false,"required":["category","subject","result","note"],"properties":{"category":{"type":"string","enum":["logic","security","error-handling","data","contract","concurrency","performance","deploy"]},"subject":{"type":"string"},"result":{"type":"string","enum":["ok","issue","not_verified"]},"note":{"type":"string"}}}},"not_verified":{"type":"array","items":{"type":"string"}},"findings":{"type":"array","items":{"type":"object","additionalProperties":false,"required":["file","line","title","failure_scenario"],"properties":{"file":{"type":"string"},"line":{"type":"integer"},"title":{"type":"string"},"failure_scenario":{"type":"string"}}}},"notes":{"type":"array","maxItems":5,"items":{"type":"object","additionalProperties":false,"required":["file","line","title","detail"],"properties":{"file":{"type":"string"},"line":{"type":"integer"},"title":{"type":"string"},"detail":{"type":"string"}}}}}}'
 
   # A fixed script posts the review, merges a clean pass and tells Slack about the rest. It gets the
-  # model's answer as data and holds no Anthropic key.
+  # model's answer as data and holds no model API key.
   verdict:
     needs: review
     if: ${{ needs.review.result == 'success' }}

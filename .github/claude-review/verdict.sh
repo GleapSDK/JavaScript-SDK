@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Turns the reviewer's JSON verdict into one pull request review, merges what is clean and tells
-# Slack about the rest. Runs no model and holds no Anthropic key: the model never has a token that
+# Slack about the rest. Runs no model and holds no model API key: the model never has a token that
 # can approve or merge.
 #
 # Env: VERDICT_JSON, PR_NUMBER, REVIEWED_SHA, GH_REPO, GH_TOKEN.
@@ -50,8 +50,8 @@ if ! jq -e "$valid" <<< "${VERDICT_JSON:-}" > /dev/null 2>&1; then
 fi
 
 # A key the model was talked into printing must not end up in a review.
-if grep -q 'sk-ant-' <<< "$VERDICT_JSON"; then
-  echo "The answer contains what looks like an Anthropic key; posting nothing."
+if grep -qE 'sk-(or|ant)-' <<< "$VERDICT_JSON"; then
+  echo "The answer contains what looks like an OpenRouter or Anthropic key; posting nothing."
   status failed attention "⚠️" "Review failed" "Nothing was posted on the PR. Re-run the review or review it by hand." "-"
   exit 0
 fi

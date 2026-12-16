@@ -216,6 +216,9 @@ check other-base "nothing posted for a PR into another branch" 'length == 0'
 VERDICT_JSON='{"verdict":"pass","outcome":"Key is sk-ant-api03-abcdefghijklmnopqrstuvwxyz",'"$checks_ok"',"not_verified":[],"findings":[]}' run leaked-key
 check leaked-key "nothing posted when the answer contains an Anthropic key" 'length == 0'
 
+VERDICT_JSON='{"verdict":"pass","outcome":"Key is sk-or-v1-0123456789abcdef0123456789abcdef",'"$checks_ok"',"not_verified":[],"findings":[]}' run leaked-openrouter-key
+check leaked-openrouter-key "nothing posted when the answer contains an OpenRouter key" 'length == 0'
+
 VERDICT_JSON='{"verdict":"pass","outcome":"Fine.","checks":[{"category":"security","subject":"Auth","result":"ok","note":"Checked."}],"not_verified":[],"findings":[]}' run no-logic-check
 check no-logic-check "comments only when a pass did not check the logic" \
   'length == 1 and .[0].event == "COMMENT" and (.[0].body | contains("did not check the logic"))'
