@@ -100,6 +100,14 @@ describe('a chat message card', () => {
     expect(content.children.length).toBe(0);
   });
 
+  it('shows the sender name as plain text', () => {
+    const manager = render(message({ sender: { name: 'Tom & "Jerry" <b>' } }));
+
+    const sender = manager.notificationContainer.querySelector('.gleap-notification-item-sender');
+    expect(sender.textContent).toBe('Tom & "Jerry" <b>');
+    expect(sender.children.length).toBe(0);
+  });
+
   it('puts the contact name where the message says {{name}}', () => {
     const manager = render(message({ fullText: 'Hi {{name}}, welcome.' }));
 
@@ -122,5 +130,29 @@ describe('a chat message card', () => {
     expect(manager.notificationContainer.querySelector('.gleap-notification-item')).toBeNull();
     expect(Gleap.openConversation).toHaveBeenCalledTimes(1);
     expect(Gleap.openConversation.mock.calls[0][0]).toBe(SHARE_TOKEN);
+  });
+});
+
+describe('a news card', () => {
+  const news = (data) => ({
+    outbound: 'outbound-news',
+    createdAt: new Date().toISOString(),
+    data: { type: 'news', news: { id: 'n1' }, text: 'A title', coverImageUrl: '', ...data },
+  });
+
+  it('shows the preview text as plain text', () => {
+    const manager = render(news({ previewText: 'Save <b>50%</b> & more' }));
+
+    const preview = manager.notificationContainer.querySelector('.gleap-notification-item-news-preview');
+    expect(preview.textContent).toBe('Save <b>50%</b> & more');
+    expect(preview.children.length).toBe(0);
+  });
+
+  it('shows the sender instead when the article has no preview, with the name as plain text', () => {
+    const manager = render(news({ sender: { name: 'Katie <i>S</i>' } }));
+
+    const sender = manager.notificationContainer.querySelector('.gleap-notification-item-news-sender');
+    expect(sender.textContent.trim()).toBe('Katie <i>S</i>');
+    expect(sender.querySelector('i')).toBeNull();
   });
 });
