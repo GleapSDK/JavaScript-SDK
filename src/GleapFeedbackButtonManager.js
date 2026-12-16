@@ -9,6 +9,11 @@ import {
 import { loadIcon } from './UI';
 import { syncHolidayHat } from './GleapHolidayHat';
 
+// Set once the widget was open: only then is there a close arrow to animate away.
+const WAS_OPEN_CLASS = 'bb-feedback-button--was-open';
+// Set while the unread badge shows: the launcher is drawn with a cut-out for it.
+const HAS_BADGE_CLASS = 'bb-feedback-button--has-badge';
+
 export default class GleapFeedbackButtonManager {
   feedbackButton = null;
   injectedFeedbackButton = false;
@@ -201,11 +206,16 @@ export default class GleapFeedbackButtonManager {
     }
 
     const notificationHiddenClass = 'bb-notification-bubble--hidden';
-    if (count > 0 && !GleapFrameManager.getInstance().isOpened()) {
+    const shown = count > 0 && !GleapFrameManager.getInstance().isOpened();
+    if (shown) {
       notificationBadge.classList.remove(notificationHiddenClass);
       notificationBadge.innerText = count;
     } else {
       notificationBadge.classList.add(notificationHiddenClass);
+    }
+    const launcher = notificationBadge.closest('.bb-feedback-button');
+    if (launcher) {
+      launcher.classList.toggle(HAS_BADGE_CLASS, shown);
     }
   }
 
@@ -265,12 +275,13 @@ export default class GleapFeedbackButtonManager {
     }
 
     // Opening the widget re-runs this while the release spring is mid-flight;
-    // the wholesale className reset must not swallow the press animation classes.
-    const pressAnimationClasses = ['bb-feedback-button--pressed', 'bb-feedback-button--springing'].filter(
+    // the wholesale className reset must not swallow the press animation classes,
+    // nor the mark that lets the close arrow animate out.
+    const keptClasses = ['bb-feedback-button--pressed', 'bb-feedback-button--springing', WAS_OPEN_CLASS, HAS_BADGE_CLASS].filter(
       (className) => this.feedbackButton.classList.contains(className)
     );
     this.feedbackButton.className = 'bb-feedback-button gleap-font rr-block';
-    pressAnimationClasses.forEach((className) => this.feedbackButton.classList.add(className));
+    keptClasses.forEach((className) => this.feedbackButton.classList.add(className));
     this.feedbackButton.setAttribute('dir', GleapTranslationManager.getInstance().isRTLLayout ? 'rtl' : 'ltr');
     const isWidgetOpen = GleapFrameManager.getInstance().isOpened();
     this.feedbackButton.setAttribute('aria-expanded', isWidgetOpen ? 'true' : 'false');
@@ -307,6 +318,11 @@ export default class GleapFeedbackButtonManager {
     // Prevent dom update if not needed.
     this.lastButtonIcon = buttonIcon;
 
+    // The content may have been written again with a hidden badge, or without one.
+    const badge = this.feedbackButton.querySelector('.bb-notification-bubble');
+    const badgeShows = !!badge && !badge.classList.contains('bb-notification-bubble--hidden');
+    this.feedbackButton.classList.toggle(HAS_BADGE_CLASS, badgeShows);
+
     var hideButton = false;
     if (GleapFeedbackButtonManager.getInstance().buttonHidden === null) {
       if (flowConfig.feedbackButtonPosition === GleapFeedbackButtonManager.FEEDBACK_BUTTON_NONE) {
@@ -329,7 +345,7 @@ export default class GleapFeedbackButtonManager {
 
     // An inline survey page doesn't open the messenger: the launcher keeps its state.
     if (GleapFrameManager.getInstance().isOpened() && appMode !== 'survey_page') {
-      this.feedbackButton.classList.add('bb-feedback-button--open');
+      this.feedbackButton.classList.add('bb-feedback-button--open', WAS_OPEN_CLASS);
     }
 
     if (appMode === 'survey' || appMode === 'survey_full' || appMode === 'survey_web') {

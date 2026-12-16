@@ -9,6 +9,13 @@ import Gleap, {
   GleapTabCommunication,
 } from './Gleap';
 import { formatRelativeTime, loadFromGleapCache, saveToGleapCache } from './GleapHelper';
+import { appendNotificationButtons, dismissNotificationCard } from './GleapNotificationButtons';
+import {
+  notificationAvatarMarkup,
+  notificationCardText,
+  notificationMessageAvatar,
+  notificationTextMarkup,
+} from './GleapNotificationCardContent';
 import { checkPageRules } from './GleapPageFilter';
 import { loadIcon } from './UI';
 
@@ -367,9 +374,7 @@ export default class GleapNotificationManager {
     // --- Render OTHER notifications normally ---
     for (let i = 0; i < otherNotifications.length; i++) {
       const notification = otherNotifications[i];
-      let content = notification.data.text || '';
-      // Replace placeholders
-      content = content.replaceAll('{{name}}', GleapSession.getInstance().getName());
+      const content = notificationCardText(notification.data).replaceAll('{{name}}', GleapSession.getInstance().getName());
 
       const elem = document.createElement('div');
       elem.onclick = () => {
@@ -394,7 +399,7 @@ export default class GleapNotificationManager {
           <div class="gleap-notification-item-checklist-container">
             <div class="gleap-notification-item-checklist-content">
               <div class="gleap-notification-item-checklist-content-title">
-                ${notification.data.text}
+                ${notificationTextMarkup(notification.data.text)}
               </div>
               <div class="gleap-notification-item-checklist-content-progress">
                 <div class="gleap-notification-item-checklist-content-progress-inner" style="width: ${progress}%;"></div>
@@ -406,7 +411,7 @@ export default class GleapNotificationManager {
                     stroke="currentColor" stroke-width="2"
                     stroke-linecap="round" stroke-linejoin="round"/>
                 </svg>
-                ${notification.data.nextStepTitle}
+                ${notificationTextMarkup(notification.data.nextStepTitle)}
               </div>
             </div>
           </div>`;
@@ -417,12 +422,13 @@ export default class GleapNotificationManager {
         elem.className = 'gleap-notification-item gleap-notification-card';
         elem.innerHTML = `
           <div class="gleap-notification-item-container">
-            ${this.renderAvatar(notification.data.sender, 'gleap-notification-item-avatar')}
+            ${notificationMessageAvatar(notification.data.sender)}
             <div class="gleap-notification-item-body">
-              <div class="gleap-notification-item-content">${content}</div>
+              <div class="gleap-notification-item-content">${notificationTextMarkup(content)}</div>
               ${this.renderMeta(notification)}
             </div>
           </div>`;
+        appendNotificationButtons({ card: elem, notification, open: elem.onclick, close: () => dismissNotificationCard(this, notification) });
       }
       this.notificationContainer.appendChild(elem);
     }
@@ -481,6 +487,9 @@ export default class GleapNotificationManager {
           // bottom margin — the inter-card gap comes along for free.
           const heights = cards.map((card) => card.offsetHeight || 0);
           const frontHeight = heights[heights.length - 1];
+          // The front card's box ends above its reply buttons: no card behind may show between them.
+          const frontBox = cards[cards.length - 1].firstElementChild;
+          const frontVisible = (frontBox && frontBox.offsetHeight) || frontHeight - 12;
           let totalHeight = 0;
           let expandOffset = 0;
           for (let i = cards.length - 1; i >= 0; i--) {
@@ -493,7 +502,7 @@ export default class GleapNotificationManager {
             // and an unclipped card behind (a news cover) shines through it.
             cards[i].style.setProperty('--gleap-nstack-collapse', `${heights[i] - frontHeight - peek}px`);
             cards[i].style.setProperty('--gleap-nstack-expand', `${-expandOffset}px`);
-            const overhang = heights[i] - (frontHeight - 12);
+            const overhang = heights[i] - frontVisible;
             cards[i].style.setProperty(
               '--gleap-nstack-clip',
               depth > 0 && overhang > 0 ? `${overhang}px` : '-40px'
@@ -531,26 +540,6 @@ export default class GleapNotificationManager {
   }
 
   /**
-   * Sender avatar markup, or '' when there is no image to show.
-   *
-   * Teammates stay circular and the bot gets a rounded square (shapes live in
-   * the stylesheet), the same split the messenger makes in ChatMessageAuthor.
-   * `isBot` is absent on notifications cached before the server started sending
-   * it, which falls through to the teammate shape — what every avatar looked
-   * like until now.
-   */
-  renderAvatar(sender, className) {
-    if (!sender || !sender.profileImageUrl) {
-      return '';
-    }
-    // A team member is free to put a quote in their display name, which would
-    // otherwise close the alt attribute and swallow the rest of the tag.
-    const alt = String(sender.name || '').replace(/"/g, '&quot;');
-    const classes = sender.isBot ? `${className} ${className}--bot` : className;
-    return `<img class="${classes}" src="${sender.profileImageUrl}" alt="${alt}" />`;
-  }
-
-  /**
    * The "Sender · 5 minutes ago" line under a notification's message. Either
    * half may be missing (no sender on some outbounds, no usable timestamp on
    * browsers without Intl.RelativeTimeFormat), so the separator is only emitted
@@ -565,7 +554,7 @@ export default class GleapNotificationManager {
     const parts = [];
 
     if (sender && sender.name) {
-      parts.push(`<span class="gleap-notification-item-sender">${sender.name}</span>`);
+      parts.push(`<span class="gleap-notification-item-sender">${notificationTextMarkup(sender.name)}</span>`);
     }
 
     const time = formatRelativeTime(
@@ -591,13 +580,13 @@ export default class GleapNotificationManager {
   renderDescription(notification) {
     const { previewText, sender } = notification.data;
     if (previewText && previewText.length > 0) {
-      return previewText;
+      return notificationTextMarkup(previewText);
     } else if (sender) {
       // Return HTML for the sender name + optional image
       return `
         <div class="gleap-notification-item-news-sender">
-          ${this.renderAvatar(sender, 'gleap-notification-item-news-sender-avatar')}
-          ${sender.name}
+          ${notificationAvatarMarkup(sender, 'gleap-notification-item-news-sender-avatar')}
+          ${notificationTextMarkup(sender.name)}
         </div>
       `;
     }

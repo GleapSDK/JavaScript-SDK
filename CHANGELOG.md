@@ -1,5 +1,20 @@
 # Changelog
 
+## Unreleased
+
+### Breaking changes
+- Notification cards of chat messages are taller: they show up to 15 lines of the message instead of two. Nothing to change in your code; if your page places its own elements above the launcher, check that a long message does not cover them. ([#266](https://github.com/GleapSDK/JavaScript-SDK/pull/266))
+
+### Added
+- A chat message can show reply buttons under its notification card. A click sends the button's text as the contact's reply and opens the conversation, opens a link, or closes the card. The buttons are set up per chat message in the dashboard. ([#266](https://github.com/GleapSDK/JavaScript-SDK/pull/266))
+
+### Changed
+- Notification cards have tighter spacing and a softer border and shadow. A sender without a picture shows their initials. ([#266](https://github.com/GleapSDK/JavaScript-SDK/pull/266))
+
+### Fixed
+- The launcher's unread badge is round for one digit instead of oval and sits in a small cut-out of the launcher. ([#266](https://github.com/GleapSDK/JavaScript-SDK/pull/266))
+- The launcher no longer flashes its close arrow for a moment when a page loads. ([#266](https://github.com/GleapSDK/JavaScript-SDK/pull/266))
+
 ## 19.11.0
 
 ### Breaking changes
