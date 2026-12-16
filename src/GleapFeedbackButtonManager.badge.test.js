@@ -51,6 +51,20 @@ describe('the launcher knows when its unread badge shows', () => {
     expect(launcher().classList.contains(HAS_BADGE)).toBe(true);
   });
 
+  it('loses the mark when the launcher is rebuilt with a hidden badge', () => {
+    const manager = GleapFeedbackButtonManager.getInstance();
+    manager.injectFeedbackButton();
+    manager.updateNotificationBadge(1);
+
+    // A changed icon makes the launcher write its content again.
+    manager.lastButtonIcon = null;
+    manager.updateFeedbackButtonState();
+
+    const badge = launcher().querySelector('.bb-notification-bubble');
+    const badgeShows = !!badge && !badge.classList.contains('bb-notification-bubble--hidden');
+    expect(launcher().classList.contains(HAS_BADGE)).toBe(badgeShows);
+  });
+
   it('is not marked while the widget is open, where the badge is hidden', () => {
     const manager = GleapFeedbackButtonManager.getInstance();
     manager.injectFeedbackButton();
