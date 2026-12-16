@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 19.12.0
 
 ### Breaking changes
 - Notification cards of chat messages are taller: they show up to 15 lines of the message instead of two. Nothing to change in your code; if your page places its own elements above the launcher, check that a long message does not cover them. ([#266](https://github.com/GleapSDK/JavaScript-SDK/pull/266))
