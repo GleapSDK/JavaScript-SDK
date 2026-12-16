@@ -1,5 +1,13 @@
 # Changelog
 
+## Unreleased
+
+### Breaking changes
+- None.
+
+### Fixed
+- Reply buttons under a chat message's notification card stay disabled while the answer is being sent, also when the cards are drawn again, for example after the widget is closed. ([#279](https://github.com/GleapSDK/JavaScript-SDK/pull/279))
+
 ## 19.12.0
 
 ### Breaking changes
