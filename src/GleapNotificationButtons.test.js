@@ -216,6 +216,58 @@ describe('appendNotificationButtons', () => {
   });
 });
 
+describe('an answer that is still on its way', () => {
+  const replyButton = [{ id: 'a', label: 'I have a question', action: 'reply' }];
+  const sessionOf = (gleapId) => ({ apiUrl: 'https://api.example.test', injectSession, session: { gleapId } });
+
+  it('does not open the conversation when the contact logged out or the SDK was destroyed meanwhile', () => {
+    GleapSession.getInstance.mockReturnValue(sessionOf('contact-1'));
+    const { buttons, open, close } = mount(replyButton);
+
+    buttons()[0].click();
+    GleapSession.getInstance.mockReturnValue(sessionOf(null));
+    requests[0].respond(200);
+
+    expect(open).not.toHaveBeenCalled();
+    expect(close).not.toHaveBeenCalled();
+  });
+
+  it('does not open the conversation for the next contact either', () => {
+    GleapSession.getInstance.mockReturnValue(sessionOf('contact-1'));
+    const { buttons, open } = mount(replyButton);
+
+    buttons()[0].click();
+    GleapSession.getInstance.mockReturnValue(sessionOf('contact-2'));
+    requests[0].respond(200);
+
+    expect(open).not.toHaveBeenCalled();
+  });
+
+  it('keeps the buttons disabled on a card that is drawn again, and sends no second answer', () => {
+    const notification = notificationWith(replyButton);
+    const open = vi.fn();
+    const close = vi.fn();
+    const draw = () => {
+      const card = document.createElement('div');
+      document.body.appendChild(card);
+      appendNotificationButtons({ card, notification, open, close });
+      return Array.from(card.querySelectorAll('button'));
+    };
+
+    draw()[0].click();
+    const drawnAgain = draw();
+    drawnAgain[0].click();
+
+    expect(drawnAgain.every((button) => button.disabled)).toBe(true);
+    expect(requests.length).toBe(1);
+
+    requests[0].respond(200);
+
+    expect(open).toHaveBeenCalledTimes(1);
+    expect(draw().every((button) => !button.disabled)).toBe(true);
+  });
+});
+
 describe('dismissNotificationCard', () => {
   const managerWith = (notifications) => ({
     notifications,
