@@ -1,5 +1,13 @@
 # Changelog
 
+## Unreleased
+
+### Breaking changes
+- None.
+
+### Fixed
+- `sdk.gleap.io` serves versions 19.5.0, 19.5.1, 19.6.0, 19.6.1, 19.7.0, 19.8.0, 19.8.1 and 19.9.0 (for example `https://sdk.gleap.io/19.9.0/index.js`). Their URLs answered 404. ([#281](https://github.com/GleapSDK/JavaScript-SDK/pull/281))
+
 ## 19.12.0
 
 ### Breaking changes
