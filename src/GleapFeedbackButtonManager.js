@@ -318,6 +318,11 @@ export default class GleapFeedbackButtonManager {
     // Prevent dom update if not needed.
     this.lastButtonIcon = buttonIcon;
 
+    // The content may have been written again with a hidden badge, or without one.
+    const badge = this.feedbackButton.querySelector('.bb-notification-bubble');
+    const badgeShows = !!badge && !badge.classList.contains('bb-notification-bubble--hidden');
+    this.feedbackButton.classList.toggle(HAS_BADGE_CLASS, badgeShows);
+
     var hideButton = false;
     if (GleapFeedbackButtonManager.getInstance().buttonHidden === null) {
       if (flowConfig.feedbackButtonPosition === GleapFeedbackButtonManager.FEEDBACK_BUTTON_NONE) {
