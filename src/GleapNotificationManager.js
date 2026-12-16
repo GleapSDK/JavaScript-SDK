@@ -10,7 +10,12 @@ import Gleap, {
 } from './Gleap';
 import { formatRelativeTime, loadFromGleapCache, saveToGleapCache } from './GleapHelper';
 import { appendNotificationButtons, dismissNotificationCard } from './GleapNotificationButtons';
-import { notificationAvatarMarkup, notificationCardText, notificationMessageAvatar } from './GleapNotificationCardContent';
+import {
+  notificationAvatarMarkup,
+  notificationCardText,
+  notificationMessageAvatar,
+  notificationTextMarkup,
+} from './GleapNotificationCardContent';
 import { checkPageRules } from './GleapPageFilter';
 import { loadIcon } from './UI';
 
@@ -419,7 +424,7 @@ export default class GleapNotificationManager {
           <div class="gleap-notification-item-container">
             ${notificationMessageAvatar(notification.data.sender)}
             <div class="gleap-notification-item-body">
-              <div class="gleap-notification-item-content">${content}</div>
+              <div class="gleap-notification-item-content">${notificationTextMarkup(content)}</div>
               ${this.renderMeta(notification)}
             </div>
           </div>`;

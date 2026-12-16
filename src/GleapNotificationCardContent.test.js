@@ -4,6 +4,7 @@ import {
   notificationCardText,
   notificationInitials,
   notificationMessageAvatar,
+  notificationTextMarkup,
 } from './GleapNotificationCardContent';
 
 describe('notificationCardText', () => {
@@ -22,6 +23,28 @@ describe('notificationCardText', () => {
   it('is empty without a message', () => {
     expect(notificationCardText({})).toBe('');
     expect(notificationCardText(undefined)).toBe('');
+  });
+});
+
+describe('notificationTextMarkup', () => {
+  it('turns what could be markup into text', () => {
+    expect(notificationTextMarkup('<img src="x" onerror=\'boom()\'> Tom & Jerry')).toBe(
+      '&lt;img src=&quot;x&quot; onerror=&#39;boom()&#39;&gt; Tom &amp; Jerry'
+    );
+  });
+
+  it('keeps plain text, line breaks and emoji as they are', () => {
+    expect(notificationTextMarkup('Hi there 👋\nSecond line')).toBe('Hi there 👋\nSecond line');
+    expect(notificationTextMarkup(undefined)).toBe('');
+  });
+});
+
+describe('notificationInitials of other scripts', () => {
+  it('takes letters without a case and skips symbols and emoji', () => {
+    expect(notificationInitials('李 雷')).toBe('李雷');
+    expect(notificationInitials('محمد علي')).toBe('مع');
+    expect(notificationInitials('🚀 Lukas')).toBe('L');
+    expect(notificationInitials('7 Eleven')).toBe('7E');
   });
 });
 
