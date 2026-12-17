@@ -19,8 +19,12 @@ const ANSWER_PATH = '/v3/shared/outbound-buttons/answer';
 const ANSWER_TIMEOUT_MS = 8000;
 
 // The notifications whose answer is on its way. A card is drawn again whenever another
-// notification arrives, so the state cannot live in its button row.
-const pendingAnswers = new WeakSet();
+// notification arrives, and a reload from the cache builds new notification objects, so
+// the state lives under the delivery's id, not in the button row or on the object.
+const pendingAnswers = new Set();
+
+// The delivery's id as the Server sends it; a notification without one keys by itself.
+const pendingKeyOf = (notification) => notification._id || notification.id || notification;
 
 // The contact the SDK acts for, to tell a logout or a destroy from the same session.
 const currentContactId = () => {
@@ -126,7 +130,8 @@ export const appendNotificationButtons = ({ card, notification, open, close }) =
   row.className = NOTIFICATION_BUTTON_ROW_CLASS;
   // A click between two buttons is not a click on the card.
   row.onclick = (event) => event.stopPropagation();
-  const busy = () => pendingAnswers.has(notification);
+  const pendingKey = pendingKeyOf(notification);
+  const busy = () => pendingAnswers.has(pendingKey);
 
   const act = (button) => {
     if (button.action === NotificationButtonAction.CLOSE) {
@@ -138,7 +143,7 @@ export const appendNotificationButtons = ({ card, notification, open, close }) =
       close();
       return;
     }
-    pendingAnswers.add(notification);
+    pendingAnswers.add(pendingKey);
     Array.prototype.forEach.call(row.children, (element) => {
       element.disabled = true;
     });
@@ -148,7 +153,7 @@ export const appendNotificationButtons = ({ card, notification, open, close }) =
       shareToken: notification.data.conversation.shareToken,
       buttonId: button.id,
       done: () => {
-        pendingAnswers.delete(notification);
+        pendingAnswers.delete(pendingKey);
         // After a logout or a destroy the card is gone and the conversation is not this contact's.
         if (currentContactId() !== answeredAs) {
           return;
