@@ -1412,6 +1412,8 @@ export const injectStyledCSS = (
       position: relative;
       width: 100%;
       height: calc(100vh - ${84 + buttonY}px);
+      /* Safari's floating toolbar (iPad, an open iPhone Duo) covers part of 100vh; 100dvh is what shows. */
+      height: calc(100dvh - ${84 + buttonY}px);
       max-height: ${widgetMaxHeight}px;
     }
 
