@@ -845,7 +845,10 @@ export const fixGleapHeight = () => {
         const keyboardIsOpen = !keyboardForcedClosed && keyboardHeight >= KEYBOARD_OPEN_THRESHOLD;
 
         if (keyboardIsOpen) {
-          gleapFrameContainer.style.setProperty('max-height', visualViewport.height + 'px', 'important');
+          // The frame ends where the keyboard starts: a full-screen frame starts at 0, the
+          // floating window lower down (iPhone Duo open), and its own box is never moved.
+          const frameTop = Math.max(0, gleapFrameContainer.parentElement.getBoundingClientRect().top);
+          gleapFrameContainer.style.setProperty('max-height', visualViewport.height - frameTop + 'px', 'important');
           // When the keyboard opens, iOS pans the visual viewport up to reveal
           // the focused field. The widget is position:fixed (anchored to the
           // layout viewport), so without compensation it appears to "scroll up"

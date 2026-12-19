@@ -6,6 +6,8 @@
 - None.
 
 ### Fixed
+- The widget window no longer reaches under Safari's floating toolbar on an iPad or an unfolded iPhone Duo, where its top and its close button were hidden: it takes its height from the visible part of the page. ([#283](https://github.com/GleapSDK/JavaScript-SDK/pull/283))
+- On an unfolded iPhone Duo, the open keyboard no longer covers the bottom of the widget window: the window ends where the keyboard starts. ([#283](https://github.com/GleapSDK/JavaScript-SDK/pull/283))
 - Reply buttons under a chat message's notification card stay disabled while the answer is being sent, also when the cards are drawn again, for example after the widget is closed. ([#279](https://github.com/GleapSDK/JavaScript-SDK/pull/279))
 - `sdk.gleap.io` serves versions 19.5.0, 19.5.1, 19.6.0, 19.6.1, 19.7.0, 19.8.0, 19.8.1 and 19.9.0 (for example `https://sdk.gleap.io/19.9.0/index.js`). Their URLs answered 404. ([#281](https://github.com/GleapSDK/JavaScript-SDK/pull/281))
 
