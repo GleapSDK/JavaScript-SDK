@@ -81,16 +81,24 @@ const dispatch = (fm, message) => fm.listeners.forEach((listener) => listener(me
 
 // Evaluates the (min|max)-width media queries against a CSS viewport width,
 // like the browser does (it can be fractional under browser zoom).
+// A phone in landscape is wide but short and touch-only: it matches only queries about orientation,
+// and the min-width ones up to its width.
 let viewportWidth;
-const matchWidthQuery = (query) => {
-  const min = /\(min-width:\s*([\d.]+)px\)/.exec(query);
-  const max = /\(max-width:\s*([\d.]+)px\)/.exec(query);
+let isPhoneLandscape;
+const matchesPart = (part) => {
+  if (/orientation:\s*landscape/.test(part)) {
+    return isPhoneLandscape;
+  }
+  const min = /\(min-width:\s*([\d.]+)px\)/.exec(part);
+  const max = /\(max-width:\s*([\d.]+)px\)/.exec(part);
   const width = isMobile ? 400 : viewportWidth;
-  return { matches: (!min || width >= Number(min[1])) && (!max || width <= Number(max[1])) };
+  return (!min || width >= Number(min[1])) && (!max || width <= Number(max[1]));
 };
+const matchWidthQuery = (query) => ({ matches: query.split(',').some(matchesPart) });
 
 beforeEach(() => {
   isMobile = false;
+  isPhoneLandscape = false;
   viewportWidth = 1440;
   window.matchMedia = vi.fn(matchWidthQuery);
   Object.keys(mockFlowConfig).forEach((k) => delete mockFlowConfig[k]);
@@ -194,6 +202,30 @@ describe('GleapFrameManager expand/collapse window', () => {
     expect(fm.canExpandWidget()).toBe(false);
     expect(fm.isWidgetExpanded()).toBe(false);
     expect(fm.gleapFrameContainer.classList.contains(EXPANDED_CLASS)).toBe(false);
+  });
+
+  it('is not expandable on a phone in landscape, which shows the widget full screen', () => {
+    loadFromGleapCache.mockImplementation((key) => (key === 'widget-expanded' ? true : null));
+    viewportWidth = 874;
+    isPhoneLandscape = true;
+    const fm = setup();
+    fm.updateFrameStyle();
+
+    expect(fm.canExpandWidget()).toBe(false);
+    expect(fm.gleapFrameContainer.classList.contains(EXPANDED_CLASS)).toBe(false);
+  });
+
+  it('lifts a card survey sheet above the keyboard on a phone in landscape', () => {
+    viewportWidth = 874;
+    isPhoneLandscape = true;
+    vi.stubGlobal('innerHeight', 402);
+    vi.stubGlobal('visualViewport', { height: 200, offsetTop: 0 });
+    const fm = setup();
+    fm.appMode = 'survey';
+    fm.updateSurveyKeyboardInset();
+    vi.unstubAllGlobals();
+
+    expect(fm.gleapFrameContainer.style.getPropertyValue('bottom')).toBe('210px');
   });
 
   it('is expandable from the expand breakpoint on', () => {
