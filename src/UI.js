@@ -2410,7 +2410,8 @@ export const injectStyledCSS = (
       color: ${contrastButtonColor};
     }
 
-    @media only screen and (max-width: 450px) {
+    /* Phones, and phones in landscape (short touch screens), where a window would show little more than its header. */
+    @media only screen and (max-width: 450px), only screen and (orientation: landscape) and (hover: none) and (pointer: coarse) and (max-height: 500px) {
       [dir=rtl].gleap-frame-container,
       .gleap-frame-container {
         left: 0px;
