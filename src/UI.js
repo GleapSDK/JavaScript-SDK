@@ -1,5 +1,6 @@
 import GleapFeedbackButtonManager from './GleapFeedbackButtonManager';
 import { applyGleapCSPNonce } from './GleapHelper';
+import { WIDGET_FULL_SCREEN_MEDIA } from './GleapWidgetFullScreen';
 import { notificationButtonStyles } from './GleapNotificationButtonStyles';
 import { notificationCardStyles } from './GleapNotificationCardStyles';
 
@@ -2410,7 +2411,7 @@ export const injectStyledCSS = (
       color: ${contrastButtonColor};
     }
 
-    @media only screen and (max-width: 450px) {
+    @media ${WIDGET_FULL_SCREEN_MEDIA} {
       [dir=rtl].gleap-frame-container,
       .gleap-frame-container {
         left: 0px;
@@ -2426,6 +2427,12 @@ export const injectStyledCSS = (
         border-radius: 0px;
         transform-origin: center bottom;
         animation: gleapWidgetSlideUp 0.34s cubic-bezier(0.16, 1, 0.3, 1) both, gleapWidgetFade 0.15s ease-out both;
+      }
+
+      /* Full screen wins over the wider window of the extended and expanded modes. */
+      .gleap-frame-container--extended,
+      .gleap-frame-container--expanded {
+        max-width: 100vw !important;
       }
 
       .gleap-frame-container--closing {

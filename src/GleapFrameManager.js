@@ -25,6 +25,7 @@ import { bootstrapGleapFrame, loadFromGleapCache, runFunctionWhenDomIsReady, sav
 import { frameTargetOrigin, isSafeNavigationUrl, isScriptUrl } from './GleapMessageSecurity';
 import { openFrameLink } from './GleapTourStartPage';
 import { widgetExpandMinWidth, widgetLoaderMarkup, widgetMaxHeight } from './UI';
+import { isWidgetFullScreen } from './GleapWidgetFullScreen';
 
 // How long an injected messenger frame may take to ping before the watchdog steps in (per stage).
 export const FRAME_LOAD_TIMEOUT_MS = 10000;
@@ -318,7 +319,7 @@ export default class GleapFrameManager {
         return;
       }
       const vv = window.visualViewport;
-      const isSheet = this.appMode === 'survey' && !this.surveyLegacy && window.innerWidth <= 450;
+      const isSheet = this.appMode === 'survey' && !this.surveyLegacy && isWidgetFullScreen();
       const keyboard = vv ? Math.max(0, window.innerHeight - (vv.height + vv.offsetTop)) : 0;
       if (!isSheet || !vv || keyboard < 80) {
         // Nothing lifted: nothing to undo (the common case, on every scroll of every page).
@@ -447,13 +448,16 @@ export default class GleapFrameManager {
     }
   }
 
-  // The expanded CSS only applies from widgetExpandMinWidth (see UI.js); narrower
-  // viewports (mobile full screen, or a zoomed-out phone just past it) keep the
-  // default size. Test the same query as that CSS so a fractional (zoomed)
+  // The expanded CSS only applies from widgetExpandMinWidth (see UI.js) and never full screen;
+  // narrower viewports (a zoomed-out phone just past the mobile breakpoint) keep the
+  // default size. Test the same queries as that CSS so a fractional (zoomed)
   // viewport never counts as expandable while the CSS does not apply.
   hasRoomToExpand() {
     try {
-      return typeof window.matchMedia !== 'function' || window.matchMedia(`(min-width: ${widgetExpandMinWidth}px)`).matches;
+      if (typeof window.matchMedia !== 'function') {
+        return true;
+      }
+      return window.matchMedia(`(min-width: ${widgetExpandMinWidth}px)`).matches && !isWidgetFullScreen();
     } catch (e) {
       return true;
     }
