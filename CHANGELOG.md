@@ -3,7 +3,7 @@
 ## Unreleased
 
 ### Breaking changes
-- Phones in landscape open the widget full screen, as they do in portrait, instead of a small window that showed little more than its header. Nothing to change in your code; if your page hides or moves its own elements while the widget is open on phones, check that it also does so in landscape. ([#284](https://github.com/GleapSDK/JavaScript-SDK/pull/284))
+- Phones in landscape open the widget full screen, as in portrait. If your page hides its own elements while the widget is open on phones, check landscape too. ([#284](https://github.com/GleapSDK/JavaScript-SDK/pull/284))
 
 ### Fixed
 - The widget window no longer reaches under Safari's floating toolbar on an iPad or an unfolded iPhone Duo, where its top and its close button were hidden: it takes its height from the visible part of the page. ([#283](https://github.com/GleapSDK/JavaScript-SDK/pull/283))
