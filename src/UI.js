@@ -1375,8 +1375,8 @@ export const injectStyledCSS = (
 
     .gleap-notification-item-news-image {
       background-color: ${subTextColor};
-      height: 170px;
-      max-height: 170px;
+      height: auto;
+      aspect-ratio: 2 / 1;
       object-fit: cover;
       width: 100%;
       cursor: pointer;
