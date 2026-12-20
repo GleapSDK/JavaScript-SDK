@@ -1,7 +1,8 @@
 // Where the widget fills the screen instead of floating as a window: phones, and phones in
-// landscape (short touch screens), where a window would show little more than its header.
+// landscape, where a window would show little more than its header. The width cap keeps out a
+// tablet whose browser shrinks the page while its keyboard is open.
 export const WIDGET_FULL_SCREEN_MEDIA =
-  'only screen and (max-width: 450px), only screen and (orientation: landscape) and (hover: none) and (pointer: coarse) and (max-height: 500px)';
+  'only screen and (max-width: 450px), only screen and (orientation: landscape) and (hover: none) and (pointer: coarse) and (max-height: 500px) and (max-width: 960px)';
 
 /**
  * Whether the widget is shown full screen on this viewport, by the same query as its CSS.

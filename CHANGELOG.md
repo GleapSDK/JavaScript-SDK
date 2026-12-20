@@ -3,7 +3,7 @@
 ## Unreleased
 
 ### Breaking changes
-- Phones in landscape open the widget full screen, as in portrait. If your page hides its own elements while the widget is open on phones, check landscape too. ([#284](https://github.com/GleapSDK/JavaScript-SDK/pull/284))
+- Phones in landscape show the widget, card surveys and the capture toolbar in their phone layout, as in portrait: the widget opens full screen. If your page hides its own elements while the widget is open on phones, check landscape too. ([#284](https://github.com/GleapSDK/JavaScript-SDK/pull/284))
 
 ### Fixed
 - The widget window no longer reaches under Safari's floating toolbar on an iPad or an unfolded iPhone Duo, where its top and its close button were hidden: it takes its height from the visible part of the page. ([#283](https://github.com/GleapSDK/JavaScript-SDK/pull/283))
