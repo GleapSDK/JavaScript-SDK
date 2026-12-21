@@ -47,7 +47,8 @@ jobs:
       ${{ (github.event.action == 'labeled' && github.event.label.name == 'no-auto-merge')
       || (github.event.action == 'edited' && github.event.changes.base
       && github.event.pull_request.base.ref != github.event.repository.default_branch) }}
-    runs-on: ubuntu-latest
+    # The variable LINUX_RUNNER (repository or organization) picks the runner; without it, GitHub's.
+    runs-on: ${{ vars.LINUX_RUNNER || 'ubuntu-latest' }}
     timeout-minutes: 2
     permissions:
       # contents: the checkout of the Slack script.
@@ -109,7 +110,8 @@ jobs:
       && (github.event.action != 'edited' || github.event.changes.base)
       && github.event.action != 'labeled'
       && (github.event.action != 'unlabeled' || github.event.label.name == 'no-auto-merge') }}
-    runs-on: ubuntu-latest
+    # The variable LINUX_RUNNER (repository or organization) picks the runner; without it, GitHub's.
+    runs-on: ${{ vars.LINUX_RUNNER || 'ubuntu-latest' }}
     timeout-minutes: 2
     permissions:
       # contents: the checkout of the Slack script.
@@ -173,7 +175,8 @@ jobs:
     needs: reset
     # Bot-authored pull requests (Dependabot) are left to a person: the action refuses them.
     if: ${{ needs.reset.result == 'success' && github.event.pull_request.user.type != 'Bot' }}
-    runs-on: ubuntu-latest
+    # The variable LINUX_RUNNER (repository or organization) picks the runner; without it, GitHub's.
+    runs-on: ${{ vars.LINUX_RUNNER || 'ubuntu-latest' }}
     timeout-minutes: 30
     permissions:
       contents: read
@@ -253,7 +256,8 @@ jobs:
   verdict:
     needs: review
     if: ${{ needs.review.result == 'success' }}
-    runs-on: ubuntu-latest
+    # The variable LINUX_RUNNER (repository or organization) picks the runner; without it, GitHub's.
+    runs-on: ${{ vars.LINUX_RUNNER || 'ubuntu-latest' }}
     timeout-minutes: 2
     permissions:
       contents: read
@@ -297,7 +301,8 @@ jobs:
     if: >-
       ${{ always() && (needs.hold.result == 'failure' || needs.reset.result == 'failure'
       || needs.review.result == 'failure' || needs.verdict.result == 'failure') }}
-    runs-on: ubuntu-latest
+    # The variable LINUX_RUNNER (repository or organization) picks the runner; without it, GitHub's.
+    runs-on: ${{ vars.LINUX_RUNNER || 'ubuntu-latest' }}
     timeout-minutes: 2
     permissions:
       contents: read

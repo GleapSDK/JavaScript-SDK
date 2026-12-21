@@ -23,6 +23,7 @@ concurrency:
 jobs:
   publish:
     name: Publish to npm
+    # Stays on GitHub's runner: npm trusted publishing (OIDC) does not accept self-hosted runners like LINUX_RUNNER's.
     runs-on: ubuntu-latest
     permissions:
       contents: read
@@ -73,7 +74,8 @@ jobs:
   github-release:
     name: GitHub Release
     needs: publish
-    runs-on: ubuntu-latest
+    # The variable LINUX_RUNNER (repository or organization) picks the runner; without it, GitHub's.
+    runs-on: ${{ vars.LINUX_RUNNER || 'ubuntu-latest' }}
     permissions:
       contents: write
     steps:

@@ -18,7 +18,8 @@ concurrency:
 jobs:
   test:
     name: Test, build and pack
-    runs-on: ubuntu-latest
+    # The variable LINUX_RUNNER (repository or organization) picks the runner; without it, GitHub's.
+    runs-on: ${{ vars.LINUX_RUNNER || 'ubuntu-latest' }}
     # The default is 360 minutes; a test that never exits must not burn them.
     timeout-minutes: 15
     steps:

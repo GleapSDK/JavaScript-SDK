@@ -15,7 +15,8 @@ jobs:
   closed:
     # Only what merges into the default branch is released, and only that gets a review.
     if: ${{ github.event.pull_request.base.ref == github.event.repository.default_branch }}
-    runs-on: ubuntu-latest
+    # The variable LINUX_RUNNER (repository or organization) picks the runner; without it, GitHub's.
+    runs-on: ${{ vars.LINUX_RUNNER || 'ubuntu-latest' }}
     timeout-minutes: 2
     permissions:
       contents: read
