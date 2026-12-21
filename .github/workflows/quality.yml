@@ -14,7 +14,8 @@ concurrency:
 
 jobs:
   quality:
-    runs-on: ubuntu-latest
+    # The variable LINUX_RUNNER (repository or organization) picks the runner; without it, GitHub's.
+    runs-on: ${{ vars.LINUX_RUNNER || 'ubuntu-latest' }}
     timeout-minutes: 5
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
