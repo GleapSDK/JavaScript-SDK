@@ -2,7 +2,7 @@
  * @vitest-environment jsdom
  */
 import { describe, expect, it } from 'vitest';
-import { escapeHtml, isSafeMediaUrl, safeCssColor, sanitizeRichHtml } from './GleapHtmlSanitizer';
+import { cssImage, escapeHtml, isSafeMediaUrl, safeCssColor, sanitizeRichHtml } from './GleapHtmlSanitizer';
 
 describe('sanitizeRichHtml', () => {
   it.each([
@@ -88,4 +88,18 @@ describe('safeCssColor', () => {
   it.each(['red; background: url(https://a.example)', '"><script>', 'red}', undefined])('replaces %s', (color) =>
     expect(safeCssColor(color, '#000')).toBe('#000')
   );
+});
+
+describe('cssImage', () => {
+  it.each(["https://cdn.example.com/o'neil.png", 'https://cdn.example.com/a.png?x=(1)', "https://a.example/a'); color: red; x: url('b"])(
+    'keeps %s inside the url of an inline style',
+    (url) => {
+      document.body.innerHTML = `<div style="background-image: ${escapeHtml(cssImage(url))};"></div>`;
+      const { style } = document.body.firstChild;
+      expect(style.length).toBe(1);
+      expect(style.backgroundImage).toBe(`url("${url}")`);
+    }
+  );
+
+  it('has no image for a script url', () => expect(cssImage('javascript:alert(1)')).toBe('none'));
 });

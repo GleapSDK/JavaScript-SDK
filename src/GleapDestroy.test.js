@@ -40,6 +40,7 @@ const initialize = () => {
   sdk.GleapProductTours.getInstance();
   sdk.GleapBannerManager.getInstance();
   sdk.GleapModalManager.getInstance();
+  sdk.GleapAiChatbarManager.getInstance();
 };
 
 beforeEach(async () => {
@@ -81,6 +82,16 @@ describe('Gleap.destroy', () => {
     expect(console.log).toBe(consoleLog);
     vi.advanceTimersByTime(0); // jsdom's own storage events
     expect(vi.getTimerCount()).toBe(0);
+  });
+
+  it('listens for the same events again after the next initialize', () => {
+    initialize();
+    const before = eventNames();
+
+    Gleap.destroy();
+    initialize();
+
+    expect(eventNames()).toEqual(before);
   });
 
   it('takes the notification cards off the page, and the next initialize can show them again', () => {
