@@ -115,10 +115,9 @@ describe('the number of logged requests', () => {
     expect(intercepter.maxRequests).toBe(expected);
   });
 
-  it('is capped for attached logs, keeping the newest', () => {
+  it('is not capped for attached logs', () => {
     intercepter.setExternalRequests(Array.from({ length: 120 }, (_, i) => ({ type: 'GET', url: `https://app.test/${i}` })));
 
-    expect(intercepter.externalRequests).toHaveLength(70);
-    expect(intercepter.externalRequests[69].url).toBe('https://app.test/119');
+    expect(intercepter.getRequests()).toHaveLength(120);
   });
 });

@@ -148,6 +148,28 @@ describe('Gleap.destroy', () => {
     expect(logs.filter((entry) => entry.priority === 'INFO').map((entry) => entry.log)).toEqual(['before', 'after']);
   });
 
+  it.each([
+    ['stays', false],
+    ['is taken off again', true],
+  ])('logs every line once when the wrapper another tool put over ours %s', (_, removed) => {
+    const original = vi.fn();
+    vi.spyOn(console, 'info').mockImplementation(original);
+    initialize();
+    const ours = console.info;
+    console.info = (...args) => ours(...args);
+    Gleap.destroy();
+    console.info('between');
+    if (removed) {
+      console.info = ours;
+    }
+    initialize();
+    console.info('after');
+
+    const logs = sdk.GleapConsoleLogManager.getInstance().getLogs();
+    expect(logs.filter((entry) => entry.priority === 'INFO').map((entry) => entry.log)).toEqual(['after']);
+    expect(original).toHaveBeenCalledTimes(2);
+  });
+
   it('leaves the console log off when the app disabled it', () => {
     initialize();
     Gleap.disableConsoleLogOverwrite();

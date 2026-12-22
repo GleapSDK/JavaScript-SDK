@@ -14,6 +14,7 @@ const settled = () => new Promise((resolve) => setTimeout(resolve, 0));
 let answers;
 
 const fakeFetch = (url, { signal } = {}) => {
+  if (signal?.aborted) return Promise.reject(new DOMException('Aborted', 'AbortError'));
   let stream;
   const body = new ReadableStream({ start: (controller) => (stream = controller) });
   signal?.addEventListener('abort', () => stream.error(new DOMException('Aborted', 'AbortError')));
@@ -80,6 +81,19 @@ describe('streamAgent', () => {
     await settled();
 
     expect(answers).toHaveLength(2);
+    expect(onError).not.toHaveBeenCalled();
+  });
+
+  it('sends the next message right after one that was cancelled before it started', async () => {
+    const abort = new AbortController();
+    abort.abort();
+    const onError = vi.fn();
+    manager.streamAgent('agent', message, { onError }, abort.signal);
+    await settled();
+    manager.streamAgent('agent', message, { onError });
+    await settled();
+
+    expect(answers).toHaveLength(1);
     expect(onError).not.toHaveBeenCalled();
   });
 
