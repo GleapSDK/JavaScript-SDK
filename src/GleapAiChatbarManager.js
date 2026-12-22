@@ -10,6 +10,7 @@ import GleapAgentToolManager from './GleapAgentToolManager';
 import GleapThemeManager from './GleapThemeManager';
 import { applyGleapCSPNonce, bootstrapGleapFrame, runFunctionWhenDomIsReady } from './GleapHelper';
 import { frameTargetOrigin } from './GleapMessageSecurity';
+import { addPageListeners } from './GleapPageListeners';
 import { openFrameLink } from './GleapTourStartPage';
 import { GLEAP_DEFAULT_REGION, GLEAP_REGIONS } from './GleapRegions';
 
@@ -48,16 +49,17 @@ export default class GleapAiChatbarManager {
   }
 
   _listenForOutsideClicks() {
-    document.addEventListener('click', (event) => {
+    const onClick = (event) => {
       if (!this.chatbarContainer) return;
       if (this.chatbarContainer.contains(event.target)) return;
       if (this._suppressOutsideClick) return;
       this._postMessageRaw({ name: 'chatbar-outside-click' });
-    });
+    };
+    this._removeClickListener = addPageListeners(document, { click: onClick });
   }
 
   _listenForMessages() {
-    window.addEventListener('message', (event) => {
+    const onMessage = (event) => {
       // The chatbar now hosts a Messenger-App frame bootstrapped via about:blank, so
       // event.origin is the host page's origin (not the Gleap origin). Identify the
       // frame's messages by event.source, mirroring GleapFrameManager.
@@ -150,7 +152,8 @@ export default class GleapAiChatbarManager {
           return;
         }
       } catch (e) {}
-    });
+    };
+    this._removeMessageListener = addPageListeners(window, { message: onMessage });
   }
 
   // Posts a BARE Messenger-protocol message to the chatbar frame (no legacy
@@ -644,6 +647,9 @@ export default class GleapAiChatbarManager {
 
   destroy() {
     this._removeUI();
+    this._removeClickListener();
+    this._removeMessageListener();
+    clearTimeout(this._suppressOutsideClickTimeout);
     this.config = null;
     this.isHidden = true;
     this.comReady = false;

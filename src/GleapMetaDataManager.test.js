@@ -68,4 +68,37 @@ describe('GleapMetaDataManager env data controls', () => {
     expect(metaData).not.toHaveProperty('currentUrl');
     expect(metaData.sdkType).toBe('javascript');
   });
+
+  test('ignores env data props in upper and lower case', () => {
+    GleapMetaDataManager.setEnvDataPropsToIgnore(['CURRENTURL', 'Useragent']);
+
+    const metaData = GleapMetaDataManager.getInstance().getMetaData();
+
+    expect(metaData).not.toHaveProperty('currentUrl');
+    expect(metaData).not.toHaveProperty('userAgent');
+    expect(metaData.sdkType).toBe('javascript');
+  });
+
+  test('redacts sensitive query and fragment params from currentUrl', () => {
+    window.history.pushState({}, '', '/callback?access_token=secret123&tab=1#id_token=jwt456');
+
+    const metaData = GleapMetaDataManager.getInstance().getMetaData();
+
+    expect(metaData.currentUrl).toContain('access_token=[REDACTED]');
+    expect(metaData.currentUrl).toContain('tab=1');
+    expect(metaData.currentUrl).toContain('id_token=[REDACTED]');
+    expect(metaData.currentUrl).not.toContain('secret123');
+    expect(metaData.currentUrl).not.toContain('jwt456');
+
+    window.history.pushState({}, '', '/');
+  });
+
+  test('resetSessionStart resets sessionDuration back to 0', () => {
+    const instance = GleapMetaDataManager.getInstance();
+    instance.sessionStart = new Date(Date.now() - 60000);
+    expect(instance.getSessionDuration()).toBeGreaterThanOrEqual(59);
+
+    instance.resetSessionStart();
+    expect(instance.getSessionDuration()).toBeLessThanOrEqual(1);
+  });
 });

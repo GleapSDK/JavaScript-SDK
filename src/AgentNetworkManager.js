@@ -7,10 +7,12 @@ const RequestStatus = {
   ERROR: 'error',
 };
 
+const ALREADY_RUNNING = 'Agent execution already in progress.';
+
 class AgentNetworkManager {
   static instance = null;
 
-  /** @private {Map<string, boolean>} agentId -> true if currently executing */
+  /** @private {Map<string, object|boolean>} agentId -> the run that is currently executing */
   executeInFlight = new Map();
 
   /** @private {Map<string, { status, data?, error? }>} */
@@ -92,15 +94,32 @@ class AgentNetworkManager {
    * @returns {Promise<void>}
    */
   async streamAgent(agentId, body, callbacks, signal) {
-    if (this.executeInFlight.get(agentId)) return;
-    this.executeInFlight.set(agentId, true);
+    if (this.executeInFlight.get(agentId)) {
+      callbacks.onError?.({ message: ALREADY_RUNNING });
+      return;
+    }
 
     const apiUrl = this._getApiUrl();
     if (!apiUrl) {
-      this.executeInFlight.delete(agentId);
       callbacks.onError?.({ message: 'Gleap API URL not configured.' });
       return;
     }
+
+    // The agent is free again before the caller hears about the end, so it can send the next
+    // message right there. A later run of the same agent is never released by this one.
+    const run = {};
+    let ended = false;
+    const release = () => {
+      ended = true;
+      signal?.removeEventListener('abort', release);
+      if (this.executeInFlight.get(agentId) === run) this.executeInFlight.delete(agentId);
+    };
+    const fail = (message) => {
+      release();
+      callbacks.onError?.({ message });
+    };
+    this.executeInFlight.set(agentId, run);
+    signal?.addEventListener('abort', release);
 
     const url = `${apiUrl}/v3/shared/agents/${agentId}/stream`;
     const headers = { ...this._getHeaders(), Accept: 'text/event-stream' };
@@ -114,24 +133,31 @@ class AgentNetworkManager {
         signal,
       });
     } catch (err) {
-      this.executeInFlight.delete(agentId);
-      if (err?.name === 'AbortError') return;
-      callbacks.onError?.({ message: 'Failed to connect to agent.' });
+      if (err?.name === 'AbortError') release();
+      else fail('Failed to connect to agent.');
       return;
     }
 
     if (!response.ok) {
-      this.executeInFlight.delete(agentId);
-      callbacks.onError?.({ message: `Server error: ${response.status}` });
+      fail(`Server error: ${response.status}`);
       return;
     }
 
     // Use shared SSE parser
-    await parseSSEStream(response, callbacks);
+    const endWith = (callback) => (data) => {
+      if (ended) return;
+      release();
+      if (body.conversationId) this._invalidateMessagesCache(body.conversationId);
+      callback?.(data);
+    };
+    await parseSSEStream(response, {
+      ...callbacks,
+      onDone: endWith(callbacks.onDone),
+      onError: endWith(callbacks.onError),
+    });
 
-    // Invalidate caches
-    if (body.conversationId) this._invalidateMessagesCache(body.conversationId);
-    this.executeInFlight.delete(agentId);
+    // The connection closed before the answer was complete.
+    if (!ended) fail('Stream interrupted.');
   }
 
   /**
@@ -139,7 +165,7 @@ class AgentNetworkManager {
    */
   executeAgent(agentId, body) {
     if (this.executeInFlight.get(agentId)) {
-      return Promise.reject(new Error('Agent execution already in progress.'));
+      return Promise.reject(new Error(ALREADY_RUNNING));
     }
 
     const apiUrl = this._getApiUrl();

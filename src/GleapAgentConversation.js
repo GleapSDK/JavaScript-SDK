@@ -1,6 +1,6 @@
 import { GleapSession } from './Gleap';
 import { bootstrapGleapFrame } from './GleapHelper';
-import { frameTargetOrigin } from './GleapMessageSecurity';
+import { frameTargetOrigin, originMatchesUrl } from './GleapMessageSecurity';
 import { GLEAP_DEFAULT_REGION, GLEAP_REGIONS } from './GleapRegions';
 
 let agentConversationUrl = 'https://outboundmedia.gleap.io/agent-conversation';
@@ -74,15 +74,8 @@ export const registerGleapAgentComponents = () => {
           // With about:blank bootstrapping, event.origin is the parent's origin (not the
           // _agentConvUrl). We accept both: source-based match for the bootstrapped iframe,
           // origin-based match for the legacy/fallback case.
-          let sourceMatches = false;
-          let originMatches = false;
-          try {
-            sourceMatches = !!(this._iframe && event.source === this._iframe.contentWindow);
-            const url = new URL(this._agentConvUrl);
-            originMatches = event.origin === url.origin;
-          } catch (e) {
-            return; // URL parse failed — reject message to be safe
-          }
+          const sourceMatches = !!(this._iframe && event.source === this._iframe.contentWindow);
+          const originMatches = originMatchesUrl(event.origin, this._agentConvUrl);
           if (!sourceMatches && !originMatches) return;
 
           let data;

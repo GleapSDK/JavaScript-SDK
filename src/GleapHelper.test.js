@@ -1,5 +1,12 @@
 import { describe, test, expect } from 'vitest';
-import { cookieDomainFor, eraseGleapCookie, flattenCompany, formatRelativeTime, setGleapCookie } from './GleapHelper';
+import {
+  cookieDomainFor,
+  eraseGleapCookie,
+  flattenCompany,
+  formatRelativeTime,
+  saveToGleapCache,
+  setGleapCookie,
+} from './GleapHelper';
 
 describe('formatRelativeTime — the notification meta line', () => {
   const agoBy = (ms) => new Date(Date.now() - ms).toISOString();
@@ -287,6 +294,22 @@ describe('flattenCompany — must never mutate the caller and never throw', () =
     company.id = 'acme-1';
     company.name = 'Acme';
     expect(flattenCompany({ company })).toEqual({ companyId: 'acme-1', companyName: 'Acme' });
+  });
+});
+
+describe('saveToGleapCache', () => {
+  test('does not throw where the browser blocks localStorage, also when it removes an entry', () => {
+    const previous = global.localStorage;
+    const blocked = () => {
+      throw new Error('SecurityError');
+    };
+    global.localStorage = { setItem: blocked, removeItem: blocked };
+    try {
+      expect(() => saveToGleapCache('key', { a: 1 })).not.toThrow();
+      expect(() => saveToGleapCache('key', null)).not.toThrow();
+    } finally {
+      global.localStorage = previous;
+    }
   });
 });
 

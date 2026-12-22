@@ -72,7 +72,7 @@ const loadCSSUrlResources = (data, basePath, remote) => {
         }
 
         var matchedUrl = matchedData
-          .substr(4, matchedData.length - 5)
+          .slice(4, matchedData.length - 1)
           .replaceAll("'", '')
           .replaceAll('"', '');
 
@@ -283,7 +283,7 @@ const downloadAllCSSUrlResources = (clone, remote, doc) => {
         // Resolve resources.
         const baseTags = doc.getElementsByTagName('base');
         var basePathURL = baseTags.length
-          ? baseTags[0].href.substr(doc.location.origin.length, 999)
+          ? baseTags[0].href.slice(doc.location.origin.length, doc.location.origin.length + 999)
           : doc.location.href.split(/[?#]/)[0];
 
         if (styleSheet.href) {

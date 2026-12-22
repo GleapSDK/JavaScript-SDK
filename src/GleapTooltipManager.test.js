@@ -156,3 +156,18 @@ describe('hotspot anchor inside a scrolling panel (#227901)', () => {
     expect(document.querySelector('[data-gleap-tooltip-anchor]')).toBeNull();
   });
 });
+
+test('a popup a router brings back with a cached page is removed, also where no tooltip matches the page', async () => {
+  document.body.innerHTML = '';
+  const manager = new GleapTooltipManager();
+  manager.tooltips = [hotspotTooltip({ pageRules: [{ pageFilter: 'https://other.example.com', pageFilterType: 'is' }] })];
+  manager.updateFilteredTooltips();
+  expect(manager.filteredTooltips).toHaveLength(0);
+
+  document.body.insertAdjacentHTML('beforeend', '<div class="page"><div class="gleap-tooltip">Help</div><p>Text</p></div>');
+  await new Promise((resolve) => setTimeout(resolve, 0));
+
+  expect(document.querySelector('.gleap-tooltip')).toBeNull();
+  expect(document.querySelector('.page p')).not.toBeNull();
+  manager.destroy();
+});

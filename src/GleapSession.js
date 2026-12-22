@@ -65,6 +65,7 @@ export default class GleapSession {
   sdkKey = null;
   updatingSession = false;
   fileRefreshTimeout = null;
+  sessionRetryTimeout = null;
   useCookies = true;
   localStorageDisabled = false;
   session = {
@@ -817,9 +818,14 @@ export default class GleapSession {
       return;
     }
 
+    if (this.sessionRetryTimeout) {
+      clearTimeout(this.sessionRetryTimeout);
+      this.sessionRetryTimeout = null;
+    }
     // Exponentially retry to renew session.
     const newTimeout = Math.pow(attemp, 2) * 10;
-    setTimeout(() => {
+    this.sessionRetryTimeout = setTimeout(() => {
+      this.sessionRetryTimeout = null;
       this.startSession(attemp + 1);
     }, newTimeout * 1000);
   };
@@ -1002,6 +1008,35 @@ export default class GleapSession {
         this.onlineListenerAdded = true;
       }
     } catch (exp) {}
+  };
+
+  /** Tears down session timers and listeners on Gleap.destroy(). */
+  destroy = () => {
+    if (this.sessionRetryTimeout) {
+      clearTimeout(this.sessionRetryTimeout);
+      this.sessionRetryTimeout = null;
+    }
+    if (this.fileRefreshTimeout) {
+      clearTimeout(this.fileRefreshTimeout);
+      this.fileRefreshTimeout = null;
+    }
+    if (this.grantRefreshTimeout) {
+      clearTimeout(this.grantRefreshTimeout);
+      this.grantRefreshTimeout = null;
+    }
+    if (this.signedSessionExpiryTimeout) {
+      clearTimeout(this.signedSessionExpiryTimeout);
+      this.signedSessionExpiryTimeout = null;
+    }
+    if (this.onlineListenerAdded) {
+      try {
+        if (typeof window !== 'undefined' && typeof window.removeEventListener === 'function') {
+          window.removeEventListener('online', this.handleOnline);
+        }
+      } catch (exp) {}
+      this.onlineListenerAdded = false;
+    }
+    this.clearSession(0, false);
   };
 
   /** Back online: sends an identify again that failed on the network or with a server error. */

@@ -1,7 +1,8 @@
 import Gleap, { GleapConfigManager, GleapFrameManager } from './Gleap';
 import { isOutboundActionBlocked } from './GleapCaptureSettings';
 import { bootstrapGleapFrame } from './GleapHelper';
-import { originMatchesUrl } from './GleapMessageSecurity';
+import { frameTargetOrigin, originMatchesUrl } from './GleapMessageSecurity';
+import { addPageListeners } from './GleapPageListeners';
 
 // How long the card renderer gets to announce itself (`modal-loaded`) before we assume the
 // bootstrapped frame is dead and load it directly — and, after a second period, give up.
@@ -11,7 +12,6 @@ export default class GleapModalManager {
   modalUrl = 'https://outboundmedia.gleap.io/modal';
   modalContainer = null;
   modalData = null;
-  modalBackdropClickListener = null;
   modalResizeListener = null;
   modalLoadTimeout = null;
   modalLoaded = false;
@@ -53,7 +53,7 @@ export default class GleapModalManager {
     // With about:blank bootstrapping (see _injectModalUI), event.origin is the parent's origin,
     // not modalUrl. We accept both: source-based match for the bootstrapped iframe, origin-based
     // match for the legacy / fallback case.
-    window.addEventListener('message', (event) => {
+    const onMessage = (event) => {
       const modalFrame = this.modalContainer
         ? this.modalContainer.querySelector('.gleap-modal-frame')
         : null;
@@ -129,7 +129,8 @@ export default class GleapModalManager {
           Gleap.startChecklist(data.data?.checklistId, true, data.data?.sharedKey);
         }
       } catch (exp) {}
-    });
+    };
+    addPageListeners(window, { message: onMessage });
   }
 
   _injectModalUI(modalData) {
@@ -175,13 +176,11 @@ export default class GleapModalManager {
     }
 
     // Add on backdrop click listener
-    this.modalBackdropClickListener = this.modalContainer
-      .querySelector('.gleap-modal-backdrop')
-      .addEventListener('click', () => {
-        if (this.modalData?.showCloseButton ?? true) {
-          this.hideModal();
-        }
-      });
+    this.modalContainer.querySelector('.gleap-modal-backdrop').addEventListener('click', () => {
+      if (this.modalData?.showCloseButton ?? true) {
+        this.hideModal();
+      }
+    });
 
     // Resizing the window (or rotating a phone) changes the card's bounds.
     window.addEventListener('resize', (this.modalResizeListener = this._handleResize.bind(this)));
@@ -289,11 +288,7 @@ export default class GleapModalManager {
     try {
       const frame = this.modalContainer.querySelector('.gleap-modal-frame');
       if (frame?.contentWindow) {
-        // targetOrigin '*' because with about:blank bootstrapping the iframe inherits the
-        // parent's origin, not modalUrl. Using modalUrl here would cause the browser to drop
-        // the message. '*' is safe here: the message is intended for the iframe we created,
-        // and only contains non-sensitive UI config.
-        frame.contentWindow.postMessage(JSON.stringify({ ...message, type: 'modal' }), '*');
+        frame.contentWindow.postMessage(JSON.stringify({ ...message, type: 'modal' }), frameTargetOrigin(frame, this.modalUrl));
       }
     } catch (err) {}
   }
@@ -306,12 +301,6 @@ export default class GleapModalManager {
 
   hideModal() {
     if (!this.modalContainer) return;
-
-    if (this.modalBackdropClickListener) {
-      this.modalContainer
-        .querySelector('.gleap-modal-backdrop')
-        .removeEventListener('click', this.modalBackdropClickListener);
-    }
 
     if (this.modalResizeListener) {
       window.removeEventListener('resize', this.modalResizeListener);

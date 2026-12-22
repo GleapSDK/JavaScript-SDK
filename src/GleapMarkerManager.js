@@ -336,7 +336,9 @@ export default class GleapMarkerManager {
 
     // Esc listener
     this.escListener = function (evt) {
-      evt = evt || window.event;
+      if (!evt) {
+        return;
+      }
       var isEscape = false;
       var isEnter = false;
       if ('key' in evt) {

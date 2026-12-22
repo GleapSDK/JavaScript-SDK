@@ -26,10 +26,32 @@ const isErrorLike = (value) => {
   return (tag === '[object Error]' || tag === '[object DOMException]') && typeof value.message === 'string';
 };
 
-const isDomNode = (value) =>
-  !!value && typeof value === 'object' && typeof value.nodeType === 'number' && typeof value.nodeName === 'string';
+const isDomNode = (value) => {
+  try {
+    return !!value && typeof value === 'object' && typeof value.nodeType === 'number' && typeof value.nodeName === 'string';
+  } catch (exp) {
+    return false;
+  }
+};
 
-const isWindow = (value) => !!value && typeof value === 'object' && value.window === value && !!value.document;
+const isWindow = (value) => {
+  if (!value || typeof value !== 'object') {
+    return false;
+  }
+  try {
+    if (value.window !== value) {
+      return false;
+    }
+    try {
+      return !!value.document;
+    } catch (docExp) {
+      // Cross-origin Window: value.window === value succeeds while value.document throws SecurityError.
+      return true;
+    }
+  } catch (exp) {
+    return false;
+  }
+};
 
 const functionName = (fn) => {
   let name = '';
@@ -85,7 +107,11 @@ export const formatError = (error, causeDepth) => {
     const head = message.length > 0 ? name + ': ' + message : name;
     let text = head;
     if (stack.length > 0) {
-      const stackHasMessage = message.length > 0 ? stack.indexOf(message) !== -1 : stack.indexOf(name) === 0;
+      // V8 starts a stack with "Name: message" (Node adds a code to the name); Firefox and Safari
+      // list the frames only, and a short message may well be part of a frame's url.
+      const [prefix] = /^(?:[\w$.]+(?: \[[\w$]+\])?: )?/.exec(stack);
+      const stackHasMessage =
+        message.length > 0 ? stack.startsWith(message) || stack.startsWith(message, prefix.length) : stack.startsWith(name);
       text = stackHasMessage ? stack : head + '\n' + stack;
     }
 
@@ -268,11 +294,12 @@ const serialize = (state, value, depth) => {
 
     if (tag === '[object Map]') {
       const entries = [];
-      value.forEach((entryValue, entryKey) => {
-        if (entries.length < MAX_ITEMS) {
-          entries.push([entryKey, entryValue]);
+      for (const entry of value.entries()) {
+        if (entries.length >= MAX_ITEMS) {
+          break;
         }
-      });
+        entries.push(entry);
+      }
       serializeEntries(
         state,
         'Map(' + value.size + '){',
@@ -290,11 +317,12 @@ const serialize = (state, value, depth) => {
 
     if (tag === '[object Set]') {
       const items = [];
-      value.forEach((item) => {
-        if (items.length < MAX_ITEMS) {
-          items.push(item);
+      for (const item of value.values()) {
+        if (items.length >= MAX_ITEMS) {
+          break;
         }
-      });
+        items.push(item);
+      }
       serializeEntries(
         state,
         'Set(' + value.size + ')[',
@@ -315,7 +343,7 @@ const serialize = (state, value, depth) => {
         json = value;
       }
       if (json !== value) {
-        serialize(state, json, depth);
+        serialize(state, json, depth + 1);
         return;
       }
     }
