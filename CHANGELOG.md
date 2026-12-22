@@ -10,6 +10,7 @@
 - `Gleap.destroy()` also removes the console wrapper, open modals, tooltips, a running product tour and every listener and timer the SDK has on the page. `Gleap.initialize()` puts them back. ([#289](https://github.com/GleapSDK/JavaScript-SDK/pull/289))
 
 ### Changed
+- Tickets mask credentials in the page's URL (`currentUrl`), name Edge and Opera instead of Chrome, and `Gleap.setEnvDataPropsToIgnore()` matches names in upper and lower case. ([#289](https://github.com/GleapSDK/JavaScript-SDK/pull/289))
 - The build uses `fflate` 0.4.9, which fixes a hang on malformed ZIP files in code the SDK does not call. The bundles are unchanged. ([#280](https://github.com/GleapSDK/JavaScript-SDK/pull/280))
 
 ### Fixed

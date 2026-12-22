@@ -85,7 +85,7 @@ export namespace Gleap {
   /**
    * Takes everything of Gleap off the page: the widget, banners, modals, tooltips, a running
    * product tour, and every listener, timer and console wrapper of the SDK. The session ends.
-   * `initialize` starts it again.
+   * `initialize` starts it again; shortcuts your page turned on need `enableShortcuts(true)` again.
    */
   function destroy(): void;
   function showAiChatbar(): void;

@@ -1,4 +1,4 @@
-import { escapeHtml, isSafeMediaUrl, sanitizeRichHtml } from './GleapHtmlSanitizer';
+import { cssImage, escapeHtml, isSafeMediaUrl, sanitizeRichHtml } from './GleapHtmlSanitizer';
 import { addPageListeners } from './GleapPageListeners';
 import { loadIcon } from './UI';
 import GleapTours from './GleapTours';
@@ -217,11 +217,9 @@ export default class GleapProductTours {
 
         if (config.sender && config.sender.firstName) {
           hasSender = true;
-          const safeImageStyle = isSafeMediaUrl(config.sender.profileImageUrl)
-            ? ` style="background-image: url('${escapeHtml(config.sender.profileImageUrl)}');"`
-            : '';
+          const imageStyle = `background-image: ${cssImage(config.sender.profileImageUrl)};`;
           senderHTML = `<div class="gleap-tour-sender">
-                <div class="gleap-tour-sender-image"${safeImageStyle}></div>
+                <div class="gleap-tour-sender-image" style="${escapeHtml(imageStyle)}"></div>
                 <div class="gleap-tour-sender-name">${escapeHtml(config.sender.firstName)}</div>
               </div>`;
         }

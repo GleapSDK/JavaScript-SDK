@@ -60,6 +60,13 @@ export const isSafeMediaUrl = (url) =>
   typeof url === 'string' && url.trim().length > 0 && (MEDIA_DATA_URL.test(url) || !isScriptUrl(url));
 
 /**
+ * The CSS value for a background image: quotes and brackets in the url stay part of the url.
+ * @param {*} url
+ * @returns {string}
+ */
+export const cssImage = (url) => (isSafeMediaUrl(url) ? `url(${JSON.stringify(url)})` : 'none');
+
+/**
  * A color for a style sheet or an inline style, or the fallback when it holds more than a color.
  * @param {*} color
  * @param {string} fallback
