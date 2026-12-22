@@ -5,13 +5,17 @@ const TerserPlugin = require("terser-webpack-plugin");
 
 const copyBuildPlugin = {
   apply: (compiler) => {
-    compiler.hooks.afterEmit.tap("AfterEmitPlugin", (compilation) => {
+    compiler.hooks.afterEmit.tap("AfterEmitPlugin", () => {
       const nodeVersion = process.env.npm_package_version;
       return exec(
-        `mkdir -p published/${nodeVersion} & mkdir -p published/latest & cp ./build/browser/index.js published/${nodeVersion}/index.js & cp ./build/browser/index.js published/latest/index.js & cp ./build/browser/index.js.map published/${nodeVersion}/index.js.map & cp ./build/browser/index.js.map published/latest/index.js.map`,
+        `mkdir -p published/${nodeVersion} published/latest && cp ./build/browser/index.js published/${nodeVersion}/index.js && cp ./build/browser/index.js published/latest/index.js && cp ./build/browser/index.js.map published/${nodeVersion}/index.js.map && cp ./build/browser/index.js.map published/latest/index.js.map`,
         (err, stdout, stderr) => {
           if (stdout) process.stdout.write(stdout);
           if (stderr) process.stderr.write(stderr);
+          if (err) {
+            process.stderr.write(err.message + "\n");
+            return;
+          }
           console.log("DONE 🎉");
         }
       );
@@ -107,7 +111,7 @@ const esmConfig = {
 
 // Configuration for CJS
 const cjsConfig = {
-  ...commonConfig(false, [copyBuildPlugin]),
+  ...commonConfig(false, []),
   output: {
     filename: "[name].js",
     path: path.resolve(__dirname, "build/cjs"),
