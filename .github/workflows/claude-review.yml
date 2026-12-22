@@ -244,7 +244,7 @@ jobs:
           prompt: ${{ steps.prompt.outputs.text }}
           # dontAsk makes allowedTools a strict list; the action's default mode would not.
           claude_args: |
-            --model anthropic/claude-opus-5.6
+            --model anthropic/claude-fable-5.2
             --max-turns 60
             --permission-mode dontAsk
             --allowedTools "Read,Grep,Glob"
