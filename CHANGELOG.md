@@ -2,8 +2,11 @@
 
 ## 20.0.1
 
-### Fixed
-- The npm package no longer installs `@floating-ui/dom`, `@rrweb/packer`, `@rrweb/record` and `modern-screenshot`: their code is already in the bundle. Projects that check types without `skipLibCheck` no longer get errors from `@types/css-font-loading-module`.
+### Breaking changes
+- None.
+
+### Changed
+- Version only, together with the other Gleap SDKs. No code changes.
 
 ## 20.0.0
 
