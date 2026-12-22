@@ -28,8 +28,11 @@ const URL_PARAMS =
   'token|access_token|id_token|refresh_token|api_key|apikey|password|secret|jwt|x-amz-security-token|x-amz-signature|sig';
 
 // `"key":`, `key=` and the escaped `\"key\":` of JSON inside JSON. A bare literal stays readable:
-// "password: undefined" is a hint for the developer and no credential.
-const SEPARATOR = '(\\\\?["\']?\\s*[:=]\\s*)(?!\\\\?["\']?(?:undefined|null|true|false|nil|none|nan)\\b)';
+// "password: undefined" is a hint for the developer and no credential. Swift prints an optional as
+// `Optional("...")`: the wrapper stays, the value in its quotes is masked.
+const SEPARATOR =
+  '(\\\\?["\']?\\s*[:=]\\s*(?:Optional\\((?=\\\\?["\']))?)' +
+  '(?!\\\\?["\']?(?:undefined|null|true|false|nil|none|nan)\\b)';
 
 // The closing quote is optional: a line cut at the length limit can end inside a value.
 const QUOTED_VALUE = '"(?:\\\\.|[^"\\\\\\r\\n])*"?|\'(?:\\\\.|[^\'\\\\\\r\\n])*\'?|\\\\"[^"\\\\\\r\\n]*(?:\\\\")?';
