@@ -78,6 +78,14 @@ const CASES = [
   ['{"token":["This field is required."]}', '{"token":["This field is required."]}'],
   ['Requesting token: https://a.com/oauth2/token', 'Requesting token: https://a.com/oauth2/token'],
   ['{"token":"https://a.com/oauth2/token"}', '{"token":"https://a.com/oauth2/token"}'],
+  // Swift prints an optional as Optional("..."): the value inside follows the same rules.
+  ['password: Optional("hunter22")', 'password: Optional("[REDACTED]")'],
+  ['token: Optional("abc123")', 'token: Optional("[REDACTED]")'],
+  ['Authorization: Optional("Bearer abcdefgh1234")', 'Authorization: Optional("[REDACTED]")'],
+  ['["password": Optional("hunter22"), "a": 1]', '["password": Optional("[REDACTED]"), "a": 1]'],
+  ['token: Optional("expired")', 'token: Optional("expired")'],
+  ['user: Optional("Anna")', 'user: Optional("Anna")'],
+  ['password: nil', 'password: nil'],
   ['', ''],
 ];
 
