@@ -91,15 +91,10 @@ describe('safeCssColor', () => {
 });
 
 describe('cssImage', () => {
-  it.each(["https://cdn.example.com/o'neil.png", 'https://cdn.example.com/a.png?x=(1)', "https://a.example/a'); color: red; x: url('b"])(
-    'keeps %s inside the url of an inline style',
-    (url) => {
-      document.body.innerHTML = `<div style="background-image: ${escapeHtml(cssImage(url))};"></div>`;
-      const { style } = document.body.firstChild;
-      expect(style.length).toBe(1);
-      expect(style.backgroundImage).toBe(`url("${url}")`);
-    }
-  );
-
-  it('has no image for a script url', () => expect(cssImage('javascript:alert(1)')).toBe('none'));
+  it.each([
+    ["https://cdn.example.com/o'neil.png?x=(1)", `url("https://cdn.example.com/o'neil.png?x=(1)")`],
+    ['https://a.example/a"); color: red; x: url("b', 'url("https://a.example/a\\"); color: red; x: url(\\"b")'],
+    ['javascript:alert(1)', 'none'],
+    [undefined, 'none'],
+  ])('keeps %s inside the url', (url, css) => expect(cssImage(url)).toBe(css));
 });
