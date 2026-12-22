@@ -74,9 +74,12 @@ export default class GleapConsoleLogManager {
         const methods = Object.keys(this.consoleWrappers);
         for (let i = 0; i < methods.length; i++) {
           const method = methods[i];
-          if (target[method] === this.consoleWrappers[method]) {
+          const wrapper = this.consoleWrappers[method];
+          if (target[method] === wrapper) {
             target[method] = this.originalConsoleMethods[method];
           }
+          // start() wraps again when the other tool puts this wrapper back.
+          wrapper.__gleapConsoleWrapper = false;
         }
       }
     } catch (exp) {}
@@ -168,8 +171,12 @@ export default class GleapConsoleLogManager {
       return;
     }
 
+    const self = this;
     const wrapper = function () {
-      captureCall(arguments);
+      // After destroy() it only forwards: another tool may still call it from its own wrapper.
+      if (self.consoleWrappers[method] === wrapper) {
+        captureCall(arguments);
+      }
       return original.apply(target, arguments);
     };
     wrapper.__gleapConsoleWrapper = true;

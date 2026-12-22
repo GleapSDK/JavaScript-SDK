@@ -111,6 +111,7 @@ class AgentNetworkManager {
     let ended = false;
     const release = () => {
       ended = true;
+      signal?.removeEventListener('abort', release);
       if (this.executeInFlight.get(agentId) === run) this.executeInFlight.delete(agentId);
     };
     const fail = (message) => {
@@ -132,7 +133,8 @@ class AgentNetworkManager {
         signal,
       });
     } catch (err) {
-      if (err?.name !== 'AbortError') fail('Failed to connect to agent.');
+      if (err?.name === 'AbortError') release();
+      else fail('Failed to connect to agent.');
       return;
     }
 

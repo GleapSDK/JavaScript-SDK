@@ -25,6 +25,16 @@ export default class GleapTooltipManager {
     return this.instance;
   }
 
+  // Copies of a tooltip popup brought back with a cached page snapshot: not ours anymore.
+  removeStalePopups(node) {
+    const popups = node.classList.contains('gleap-tooltip') ? [node] : node.querySelectorAll('.gleap-tooltip');
+    popups.forEach((popup) => {
+      if (!this.livePopups.has(popup)) {
+        popup.remove();
+      }
+    });
+  }
+
   // Recursive function to process each node and its children
   processNodeInsertion(node) {
     if (node.nodeType === Node.ELEMENT_NODE) {
@@ -33,11 +43,8 @@ export default class GleapTooltipManager {
         return;
       }
 
-      // Copy of a tooltip popup brought back with a cached page snapshot: not ours anymore.
       if (node.classList.contains('gleap-tooltip')) {
-        if (!this.livePopups.has(node)) {
-          node.remove();
-        }
+        this.removeStalePopups(node);
         return;
       }
 
@@ -118,13 +125,16 @@ export default class GleapTooltipManager {
           }
 
           // Check for added nodes
-          if (self.filteredTooltips.length > 0) {
-            mutation.addedNodes.forEach((node) => {
-              if (node.nodeType === Node.ELEMENT_NODE) {
-                self.processNodeInsertion(node);
-              }
-            });
-          }
+          mutation.addedNodes.forEach((node) => {
+            if (node.nodeType !== Node.ELEMENT_NODE) {
+              return;
+            }
+            if (self.filteredTooltips.length > 0) {
+              self.processNodeInsertion(node);
+            } else {
+              self.removeStalePopups(node);
+            }
+          });
 
           // Check for removed nodes (a node that was only moved is still connected).
           if (self.linkedElementsCount > 0) {

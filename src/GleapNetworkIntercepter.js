@@ -66,7 +66,6 @@ const now = () => {
 const MAX_INTERNAL_URLS = 300;
 const INTERNAL_URL_TOLERANCE_MS = 5;
 const MAX_REQUESTS_CAP = 70;
-const MAX_EXTERNAL_REQUESTS = 70;
 const STREAM_READ_TIMEOUT_MS = 30000;
 
 const elapsedSince = (start) => Math.max(0, Math.round(now() - start));
@@ -617,7 +616,7 @@ class GleapNetworkIntercepter {
   setExternalRequests(requests) {
     const result = [];
     if (Array.isArray(requests) && this.policy.allowsAttached()) {
-      for (let i = Math.max(0, requests.length - MAX_EXTERNAL_REQUESTS); i < requests.length; i++) {
+      for (let i = 0; i < requests.length; i++) {
         try {
           // A copy: the report must not change when the app mutates its array, and an entry
           // that cannot be serialized would break the whole report.
