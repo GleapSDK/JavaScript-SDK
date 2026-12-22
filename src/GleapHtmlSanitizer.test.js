@@ -1,7 +1,7 @@
 /**
  * @vitest-environment jsdom
  */
-import { describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { cssImage, escapeHtml, isSafeMediaUrl, safeCssColor, sanitizeRichHtml } from './GleapHtmlSanitizer';
 
 describe('sanitizeRichHtml', () => {
@@ -53,6 +53,38 @@ describe('sanitizeRichHtml', () => {
     element.innerHTML = element.innerHTML;
 
     expect(element.querySelector('[onerror], script, style')).toBe(null);
+  });
+
+  describe('with names that hide what a browser says about an element', () => {
+    // As browsers do, unlike jsdom: a form's named fields hide the form's own properties, a named
+    // image or form hides the document's.
+    const hide = (target, element) => Object.defineProperty(target, element.getAttribute('name'), { value: element });
+
+    beforeEach(() => {
+      const { parseFromString } = DOMParser.prototype;
+      vi.spyOn(DOMParser.prototype, 'parseFromString').mockImplementation(function (...args) {
+        const page = parseFromString.apply(this, args);
+        page.querySelectorAll('form input[name]').forEach((input) => hide(input.closest('form'), input));
+        page.querySelectorAll('img[name], form[name]').forEach((element) => hide(page, element));
+        return page;
+      });
+    });
+
+    afterEach(() => {
+      vi.restoreAllMocks();
+    });
+
+    it.each(['attributes', 'localName', 'removeAttribute', 'getAttribute'])('cleans a form with a field named %s', (name) => {
+      expect(
+        sanitizeRichHtml(`<form onmouseover="run()" action="javascript:run()" class="a"><input name="${name}"></form>`)
+      ).toBe(`<form class="a"><input name="${name}"></form>`);
+    });
+
+    it.each(['img', 'form'])('cleans the whole text when it has a tag %s named body', (tag) => {
+      const cleaned = sanitizeRichHtml(`<p onclick="run()">Text</p><${tag} name="body" onclick="run()">`);
+      expect(cleaned).toContain('<p>Text</p>');
+      expect(cleaned).not.toContain('onclick');
+    });
   });
 
   it('turns anything but text into nothing', () => {
