@@ -10,6 +10,7 @@ import Gleap, {
   GleapNotificationManager,
   GleapAiChatbarManager,
   GleapModalManager,
+  GleapShortcutListener,
 } from './Gleap';
 
 // The flow config colors a color scheme can change.
@@ -225,7 +226,7 @@ export default class GleapConfigManager {
 
       GleapTranslationManager.getInstance().updateRTLSupport();
 
-      Gleap.enableShortcuts(flowConfig.enableShortcuts ? true : false);
+      GleapShortcutListener.getInstance().setEnabledByDashboard(flowConfig.enableShortcuts);
 
       if (config.aiBar) {
         GleapAiChatbarManager.getInstance().setConfig(config.aiBar);

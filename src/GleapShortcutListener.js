@@ -2,6 +2,9 @@ import Gleap from './Gleap';
 
 export default class GleapShortcutListener {
   shortCutListener = undefined;
+  // What the page asked for with Gleap.enableShortcuts. It wins over the dashboard setting and is
+  // kept through Gleap.destroy.
+  enabledByPage = undefined;
 
   static instance;
   static getInstance() {
@@ -9,6 +12,23 @@ export default class GleapShortcutListener {
       this.instance = new GleapShortcutListener();
     }
     return this.instance;
+  }
+
+  setEnabledByPage(enabled) {
+    this.enabledByPage = !!enabled;
+    this.update(this.enabledByPage);
+  }
+
+  setEnabledByDashboard(enabled) {
+    this.update(this.enabledByPage ?? !!enabled);
+  }
+
+  update(enabled) {
+    if (enabled) {
+      this.start();
+    } else {
+      this.stop();
+    }
   }
 
   start() {

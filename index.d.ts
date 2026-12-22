@@ -85,7 +85,7 @@ export namespace Gleap {
   /**
    * Takes everything of Gleap off the page: the widget, banners, modals, tooltips, a running
    * product tour, and every listener, timer and console wrapper of the SDK. The session ends.
-   * `initialize` starts it again; shortcuts your page turned on need `enableShortcuts(true)` again.
+   * `initialize` starts it again.
    */
   function destroy(): void;
   function showAiChatbar(): void;
@@ -218,6 +218,7 @@ export namespace Gleap {
   function disableConsoleLogOverwrite(): void;
   /** @deprecated Use setOfflineMode. setLiveSite(false) does the same as setOfflineMode(true). */
   function setLiveSite(isLiveSite: boolean): void;
+  /** Turns the Ctrl+U shortcut for a bug report on or off, whatever the dashboard setting says. */
   function enableShortcuts(enabled: boolean): void;
   function setLanguage(language: string): void;
   function preFillForm(data: object): void;

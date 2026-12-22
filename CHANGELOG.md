@@ -25,6 +25,7 @@
 - Only WebGL canvases are prepared for screenshots. Other canvas contexts are created exactly as your page asks. ([#289](https://github.com/GleapSDK/JavaScript-SDK/pull/289))
 - `Gleap.sendAgentMessage()` and `Gleap.createAgentChat()` send a message right after the previous answer or a cancelled one. It was dropped without an error, and the chat waited forever. A message sent while the agent still answers now fails with `Agent execution already in progress.`, and an answer whose connection breaks off with `Stream interrupted.`. ([#289](https://github.com/GleapSDK/JavaScript-SDK/pull/289))
 - `checklist-step-completed` fires once, for the step that was just completed, not again for every step completed before. ([#289](https://github.com/GleapSDK/JavaScript-SDK/pull/289))
+- `Gleap.enableShortcuts(false)` turns the Ctrl+U shortcut off: it did nothing before. What your page sets wins over the dashboard setting. ([#289](https://github.com/GleapSDK/JavaScript-SDK/pull/289))
 - `Gleap.setLiveSite()` works again: it was declared in the types but missing, so calling it threw an error. It is deprecated, use `Gleap.setOfflineMode()`. ([#289](https://github.com/GleapSDK/JavaScript-SDK/pull/289))
 
 ## 19.12.0
