@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 19.13.0
 
 ### Breaking changes
 - Phones in landscape show the widget, card surveys and the capture toolbar in their phone layout, as in portrait: the widget opens full screen. If your page hides its own elements while the widget is open on phones, check landscape too. ([#284](https://github.com/GleapSDK/JavaScript-SDK/pull/284))
