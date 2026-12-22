@@ -74,8 +74,12 @@ export const cssImage = (url) => (isSafeMediaUrl(url) ? `url(${JSON.stringify(ur
  */
 export const safeCssColor = (color, fallback) => (typeof color === 'string' && CSS_COLOR.test(color) ? color : fallback);
 
+// Names in the markup hide what the browser says about an element: `<input name="attributes">` hides
+// its form's attributes, `<img name="body">` the document's body. The prototype has the real ones.
+const realGetter = (owner, name) => Object.getOwnPropertyDescriptor(owner.prototype, name).get;
+
 const isAllowedElement = (element) => {
-  const name = element.localName.toLowerCase();
+  const name = realGetter(Element, 'localName').call(element).toLowerCase();
   if (name === 'iframe') {
     // Embedded videos: another site's page, never one that inherits this page's origin.
     return element.namespaceURI === HTML_NAMESPACE && FRAME_URL.test(element.getAttribute('src') || '');
@@ -106,15 +110,15 @@ export const sanitizeRichHtml = (html) => {
     return '';
   }
   try {
-    const { body } = new DOMParser().parseFromString(html, 'text/html');
+    const body = realGetter(Document, 'body').call(new DOMParser().parseFromString(html, 'text/html'));
     body.querySelectorAll('*').forEach((element) => {
       if (!isAllowedElement(element)) {
         element.remove();
         return;
       }
-      Array.from(element.attributes).forEach((attribute) => {
+      Array.from(realGetter(Element, 'attributes').call(element)).forEach((attribute) => {
         if (!isAllowedAttribute(attribute)) {
-          element.removeAttribute(attribute.name);
+          Element.prototype.removeAttribute.call(element, attribute.name);
         }
       });
     });
