@@ -1,5 +1,13 @@
 # Changelog
 
+## Unreleased
+
+### Breaking changes
+- None.
+
+### Fixed
+- Console logs also mask a value named only `token`, such as `token=abc123` or `{"token":"abc123"}`. Lines such as `Unexpected token: }`, `token: 5` and `Failed to get token: IOException` stay readable. ([#293](https://github.com/GleapSDK/JavaScript-SDK/pull/293))
+
 ## 19.13.0
 
 ### Breaking changes
