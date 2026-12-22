@@ -1,4 +1,5 @@
 import { formatError, formatLogArgs, formatValue } from './GleapLogFormatter';
+import { scrubLogText } from './GleapLogScrubber';
 
 const CONSOLE_METHOD_LEVELS = {
   log: 'INFO',
@@ -59,10 +60,10 @@ export default class GleapConsoleLogManager {
   }
 
   /**
-   * Revert console log overwrite.
+   * Gleap.destroy: takes our console wrappers and error listeners off the page. The buffer stays,
+   * like the network log's, and start() attaches again unless the app disabled console logs.
    */
-  stop() {
-    this.disabled = true;
+  destroy() {
     this.started = false;
 
     // Restore a console method only where our wrapper is still installed: when another tool
@@ -95,6 +96,14 @@ export default class GleapConsoleLogManager {
   }
 
   /**
+   * Revert console log overwrite.
+   */
+  stop() {
+    this.disabled = true;
+    this.destroy();
+  }
+
+  /**
    * Add message with log level to logs.
    * @param {*} message
    * @param {*} logLevel
@@ -114,7 +123,7 @@ export default class GleapConsoleLogManager {
     }
 
     this.logArray.push({
-      log: truncateLog(message, logLevel),
+      log: scrubLogText(truncateLog(message, logLevel)),
       date: new Date().toISOString(),
       priority: logLevel,
     });

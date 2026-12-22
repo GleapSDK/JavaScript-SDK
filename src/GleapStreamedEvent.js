@@ -76,6 +76,7 @@ export default class GleapStreamedEvent {
   pingRetryAt = 0;
   lastUrl = undefined;
   mainLoopTimeout = null;
+  pageListenerInterval = null;
   socket = null;
   connectedWebSocketGleapId = null;
   connectionTimeout = null;
@@ -361,11 +362,19 @@ export default class GleapStreamedEvent {
 
   stop() {
     this.cleanupMainLoop();
+    this.stopPageListener();
     this.cleanupWebSocket();
     this.removeNetworkListeners();
     this.reconnectAttempts = 0;
     // So the next restart() connects again.
     this.connectedWebSocketGleapId = null;
+  }
+
+  stopPageListener() {
+    if (this.pageListenerInterval) {
+      clearInterval(this.pageListenerInterval);
+      this.pageListenerInterval = null;
+    }
   }
 
   cleanupMainLoop() {
@@ -411,8 +420,11 @@ export default class GleapStreamedEvent {
   }
 
   startPageListener() {
+    if (this.pageListenerInterval) {
+      return;
+    }
     const self = this;
-    setInterval(function () {
+    this.pageListenerInterval = setInterval(function () {
       self.logCurrentPage();
 
       // Re-evaluate notification page rules on URL changes so bubbles hide

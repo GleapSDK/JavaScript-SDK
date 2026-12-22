@@ -1,3 +1,6 @@
+import { isGleapLocalStorageDisabled } from './GleapStoragePolicy';
+import { escapeHtml, isSafeMediaUrl, sanitizeRichHtml } from './GleapHtmlSanitizer';
+import { addPageListeners } from './GleapPageListeners';
 import { loadIcon } from './UI';
 import GleapTours from './GleapTours';
 import Gleap, { GleapEventManager, GleapSession } from './Gleap';
@@ -12,6 +15,7 @@ export default class GleapProductTours {
   currentActiveIndex = undefined;
   gleapTourObj = undefined;
   disabled = false;
+  removeClickListener = () => {};
 
   // GleapReplayRecorder singleton
   static instance;
@@ -36,6 +40,24 @@ export default class GleapProductTours {
     this.disabled = true;
   }
 
+  /**
+   * Gleap.destroy: takes a running tour off the page. It is neither completed nor quit, so it goes
+   * on where it was after the next Gleap.initialize.
+   */
+  stop() {
+    if (this.gleapTourObj) {
+      this.gleapTourObj.destroy();
+      this.gleapTourObj = undefined;
+    }
+    if (GleapCopilotTours.instance?.productTourId) {
+      GleapCopilotTours.instance.cleanup();
+    }
+    this.removeClickListener();
+    this.productTourData = undefined;
+    this.productTourId = undefined;
+    this.currentActiveIndex = undefined;
+  }
+
   constructor() {
     const self = this;
 
@@ -52,7 +74,7 @@ export default class GleapProductTours {
       };
 
       if (typeof window !== 'undefined') {
-        window.addEventListener('beforeunload', beforeUnloadListener);
+        addPageListeners(window, { beforeunload: beforeUnloadListener });
       }
     }
   }
@@ -120,6 +142,9 @@ export default class GleapProductTours {
   }
 
   loadUncompletedTour() {
+    if (isGleapLocalStorageDisabled()) {
+      return null;
+    }
     try {
       const data = JSON.parse(localStorage.getItem(localStorageKey));
       if (data?.tourData && data?.tourId) {
@@ -131,6 +156,9 @@ export default class GleapProductTours {
   }
 
   storeUncompletedTour() {
+    if (isGleapLocalStorageDisabled()) {
+      return;
+    }
     if (this.productTourId && this.productTourData) {
       try {
         let data = JSON.parse(
@@ -184,9 +212,10 @@ export default class GleapProductTours {
       var hasSender = false;
 
       if (step.type === 'video-pointer') {
+        const safeVideoUrl = isSafeMediaUrl(step.videoUrl) ? escapeHtml(step.videoUrl) : '';
         message = `<div class="gleap-tour-video">
               <video class="gleap-tour-video-obj" muted autoplay>
-                <source src="${step.videoUrl}" type="video/mp4">
+                ${safeVideoUrl ? `<source src="${safeVideoUrl}" type="video/mp4">` : ''}
               </video>
               <div class="gleap-tour-video-playpause">${loadIcon('unmute')}</div>
             </div>`;
@@ -195,13 +224,16 @@ export default class GleapProductTours {
 
         if (config.sender && config.sender.firstName) {
           hasSender = true;
+          const safeImageStyle = isSafeMediaUrl(config.sender.profileImageUrl)
+            ? ` style="background-image: url('${escapeHtml(config.sender.profileImageUrl)}');"`
+            : '';
           senderHTML = `<div class="gleap-tour-sender">
-                <div class="gleap-tour-sender-image" style="background-image: url('${config.sender.profileImageUrl}');"></div>
-                <div class="gleap-tour-sender-name">${config.sender.firstName}</div>
+                <div class="gleap-tour-sender-image"${safeImageStyle}></div>
+                <div class="gleap-tour-sender-name">${escapeHtml(config.sender.firstName)}</div>
               </div>`;
         }
 
-        message = `${senderHTML}<div class="gleap-tour-message">${step.message}</div>`;
+        message = `${senderHTML}<div class="gleap-tour-message">${sanitizeRichHtml(step.message)}</div>`;
       }
 
       const disableInteraction = !isClickMode && !isInputMode && !isInteractionMode;
@@ -275,16 +307,16 @@ export default class GleapProductTours {
       steps: driverSteps,
       showProgress: steps.length > 1,
       allowClose: config.allowClose,
-      nextBtnText: config.nextText,
-      doneBtnText: config.doneText,
-      prevBtnText: config.prevText,
+      nextBtnText: sanitizeRichHtml(config.nextText),
+      doneBtnText: sanitizeRichHtml(config.doneText),
+      prevBtnText: sanitizeRichHtml(config.prevText),
       showButtons: buttons,
       onHighlightStarted: (element, step, config) => {
         this.currentActiveIndex = config?.state?.activeIndex;
         this.storeUncompletedTour();
       },
       onElementNotFound: (step) => {
-        document.removeEventListener('click', onDocumentClick, true);
+        this.removeClickListener();
 
         this.onComplete(false);
       },
@@ -297,7 +329,7 @@ export default class GleapProductTours {
           this.onComplete(false);
         }
 
-        document.removeEventListener('click', onDocumentClick, true);
+        this.removeClickListener();
       },
       onPopoverRender: (popoverElement) => {
         // Fix for images and videos.
@@ -394,5 +426,6 @@ export default class GleapProductTours {
     this.gleapTourObj.drive();
 
     document.addEventListener('click', onDocumentClick, true);
+    this.removeClickListener = () => document.removeEventListener('click', onDocumentClick, true);
   }
 }

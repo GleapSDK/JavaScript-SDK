@@ -1,4 +1,6 @@
 import { isMobile } from './GleapHelper';
+import { redactUrl } from './GleapNetworkLogSanitizer';
+import { collectBrowserSignals, parseBrowserInfo, parseOsName } from './GleapTelemetry';
 
 export default class GleapMetaDataManager {
   sessionStart = new Date();
@@ -27,7 +29,7 @@ export default class GleapMetaDataManager {
 
   /**
    * Sets the app version code.
-   * @param {string} appVersionCode
+   * @param {string} appBuildNumber
    */
   static setAppBuildNumber(appBuildNumber) {
     this.getInstance().appBuildNumber = appBuildNumber;
@@ -49,6 +51,10 @@ export default class GleapMetaDataManager {
     this.getInstance().envDataDisabled = !!disableEnvData;
   }
 
+  resetSessionStart() {
+    this.sessionStart = new Date();
+  }
+
   getSessionDuration() {
     const now = new Date();
     return Math.round((now.getTime() - this.sessionStart.getTime()) / 1000);
@@ -61,93 +67,53 @@ export default class GleapMetaDataManager {
     }
 
     var metaData = this.collectMetaData();
-    for (var i = 0; i < this.envDataPropsToIgnore.length; i++) {
-      delete metaData[this.envDataPropsToIgnore[i]];
+    if (this.envDataPropsToIgnore.length > 0) {
+      const ignored = new Set(
+        this.envDataPropsToIgnore.filter((prop) => typeof prop === 'string').map((prop) => prop.toLowerCase())
+      );
+      const keys = Object.keys(metaData);
+      for (var i = 0; i < keys.length; i++) {
+        if (ignored.has(keys[i].toLowerCase())) {
+          delete metaData[keys[i]];
+        }
+      }
     }
 
     return metaData;
   }
 
   collectMetaData() {
-    var nAgt = navigator.userAgent;
-    var browserName = navigator.appName;
-    var fullVersion = '' + parseFloat(navigator.appVersion);
-    var majorVersion = parseInt(navigator.appVersion, 10);
-    var nameOffset, verOffset, ix;
-
-    // In Opera, the true version is after "Opera" or after "Version"
-    if ((verOffset = nAgt.indexOf('Opera')) !== -1) {
-      browserName = 'Opera';
-      fullVersion = nAgt.substring(verOffset + 6);
-      if ((verOffset = nAgt.indexOf('Version')) !== -1) fullVersion = nAgt.substring(verOffset + 8);
-    }
-    // In MSIE, the true version is after "MSIE" in userAgent
-    else if ((verOffset = nAgt.indexOf('MSIE')) !== -1) {
-      browserName = 'Microsoft Internet Explorer';
-      fullVersion = nAgt.substring(verOffset + 5);
-    }
-    // In Chrome, the true version is after "Chrome"
-    else if ((verOffset = nAgt.indexOf('Chrome')) !== -1) {
-      browserName = 'Chrome';
-      fullVersion = nAgt.substring(verOffset + 7);
-    }
-    // In Safari, the true version is after "Safari" or after "Version"
-    else if ((verOffset = nAgt.indexOf('Safari')) !== -1) {
-      browserName = 'Safari';
-      fullVersion = nAgt.substring(verOffset + 7);
-      if ((verOffset = nAgt.indexOf('Version')) !== -1) fullVersion = nAgt.substring(verOffset + 8);
-    }
-    // In Firefox, the true version is after "Firefox"
-    else if ((verOffset = nAgt.indexOf('Firefox')) !== -1) {
-      browserName = 'Firefox';
-      fullVersion = nAgt.substring(verOffset + 8);
-    }
-    // In most other browsers, "name/version" is at the end of userAgent
-    else if ((nameOffset = nAgt.lastIndexOf(' ') + 1) < (verOffset = nAgt.lastIndexOf('/'))) {
-      browserName = nAgt.substring(nameOffset, verOffset);
-      fullVersion = nAgt.substring(verOffset + 1);
-      if (browserName.toLowerCase() === browserName.toUpperCase()) {
-        browserName = navigator.appName;
-      }
-    }
-    // trim the fullVersion string at semicolon/space if present
-    if ((ix = fullVersion.indexOf(';')) !== -1) fullVersion = fullVersion.substring(0, ix);
-    if ((ix = fullVersion.indexOf(' ')) !== -1) fullVersion = fullVersion.substring(0, ix);
-
-    majorVersion = parseInt('' + fullVersion, 10);
-    if (isNaN(majorVersion)) {
-      fullVersion = '' + parseFloat(navigator.appVersion);
-      majorVersion = parseInt(navigator.appVersion, 10);
-    }
-
-    var OSName = 'Unknown OS';
-    if (navigator.appVersion.indexOf('Win') !== -1) OSName = 'Windows';
-    if (navigator.appVersion.indexOf('Mac') !== -1) OSName = 'MacOS';
-    if (navigator.appVersion.indexOf('X11') !== -1) OSName = 'UNIX';
-    if (navigator.appVersion.indexOf('Linux') !== -1) OSName = 'Linux';
-    if (navigator.appVersion.indexOf('iPad') !== -1) OSName = 'iPad';
-    if (navigator.appVersion.indexOf('iPhone') !== -1) OSName = 'iPhone';
-    if (navigator.appVersion.indexOf('Android') !== -1) OSName = 'Android';
+    const hasWindow = typeof window !== 'undefined' && !!window;
+    const hasNavigator = typeof navigator !== 'undefined' && !!navigator;
+    const userAgent = hasNavigator && typeof navigator.userAgent === 'string' ? navigator.userAgent : '';
+    const { browser, browserName } = parseBrowserInfo(userAgent);
+    const systemName = parseOsName({
+      userAgent,
+      platform: hasNavigator ? navigator.platform : '',
+      maxTouchPoints: hasNavigator ? navigator.maxTouchPoints : 0,
+    });
+    const rawHref = hasWindow && window.location && typeof window.location.href === 'string' ? window.location.href : '';
 
     return {
-      browserName: browserName + '(' + fullVersion + ')',
-      userAgent: nAgt,
-      browser: browserName,
-      systemName: OSName,
+      browserName,
+      userAgent,
+      browser,
+      systemName,
       buildVersionNumber: this.appBuildNumber,
       releaseVersionNumber: this.appVersionCode,
       sessionDuration: this.getSessionDuration(),
-      devicePixelRatio: window.devicePixelRatio,
-      screenWidth: window.screen.width,
-      screenHeight: window.screen.height,
-      innerWidth: window.innerWidth,
-      innerHeight: window.innerHeight,
-      currentUrl: window.location.href,
-      language: navigator.language || navigator.userLanguage,
-      mobile: isMobile(),
+      devicePixelRatio: hasWindow ? window.devicePixelRatio : undefined,
+      screenWidth: hasWindow && window.screen ? window.screen.width : undefined,
+      screenHeight: hasWindow && window.screen ? window.screen.height : undefined,
+      innerWidth: hasWindow ? window.innerWidth : undefined,
+      innerHeight: hasWindow ? window.innerHeight : undefined,
+      currentUrl: redactUrl(rawHref),
+      language: hasNavigator ? navigator.language : undefined,
+      mobile: hasWindow && hasNavigator ? isMobile() : false,
       sdkVersion: SDK_VERSION,
       sdkType: 'javascript',
       environment: this.environment,
+      ...collectBrowserSignals(),
     };
   }
 }

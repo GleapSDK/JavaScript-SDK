@@ -1,5 +1,8 @@
 import { GleapConfigManager, GleapTranslationManager } from './Gleap';
 import { applyGleapCSPNonce } from './GleapHelper';
+import { isGleapLocalStorageDisabled } from './GleapStoragePolicy';
+import { escapeHtml, isSafeMediaUrl } from './GleapHtmlSanitizer';
+import { addPageListeners } from './GleapPageListeners';
 import { typeIntoElement } from './GleapInputFiller';
 import { querySelectorSafe } from './GleapSafeSelector';
 import { calculateContrast, loadIcon } from './UI';
@@ -45,13 +48,12 @@ const blockLevelSelector = 'address, article, blockquote, br, div, footer, h1, h
 const htmlToPlainText = (html) => {
   if (typeof window === 'undefined') return;
 
-  const tempDiv = document.createElement('div');
-  tempDiv.innerHTML = html;
-  tempDiv.querySelectorAll(blockLevelSelector).forEach((block) => {
+  const doc = new DOMParser().parseFromString(String(html || ''), 'text/html');
+  doc.body.querySelectorAll(blockLevelSelector).forEach((block) => {
     block.insertAdjacentText('afterend', '\n');
   });
 
-  return (tempDiv.textContent || '')
+  return (doc.body.textContent || '')
     .replace(/[^\S\n]+/g, ' ')
     .replace(/ *\n */g, '\n')
     .replace(/\n{3,}/g, '\n\n')
@@ -200,7 +202,7 @@ export default class GleapCopilotTours {
       this._currentStep = null;
       this._scrollDebounceTimer = null;
 
-      window.addEventListener('resize', () => {
+      const onResize = () => {
         if (self.productTourId && self.currentActiveIndex >= 0 && self.productTourData && self.productTourData.steps) {
           const steps = self.productTourData.steps;
           const currentStep = steps[self.currentActiveIndex];
@@ -208,7 +210,8 @@ export default class GleapCopilotTours {
             self.updatePointerPosition(querySelectorSafe(currentStep.selector), currentStep);
           }
         }
-      });
+      };
+      addPageListeners(window, { resize: onResize });
     }
   }
 
@@ -232,7 +235,7 @@ export default class GleapCopilotTours {
 
   storeUncompletedTour() {
     if (typeof window === 'undefined') return;
-    if (this.productTourId && this.productTourData) {
+    if (this.productTourId && this.productTourData && !isGleapLocalStorageDisabled()) {
       try {
         let data = JSON.parse(
           JSON.stringify({
@@ -247,7 +250,9 @@ export default class GleapCopilotTours {
         // Optionally log error in development mode.
       }
     } else {
-      localStorage.removeItem(localStorageKey);
+      try {
+        localStorage.removeItem(localStorageKey);
+      } catch (e) {}
     }
   }
 
@@ -255,7 +260,7 @@ export default class GleapCopilotTours {
   // audio decision has to survive with it. Without this the visitor is re-prompted - or talked at -
   // after every navigation, no matter what they picked before.
   loadStoredAudioMuted() {
-    if (typeof window === 'undefined') return undefined;
+    if (typeof window === 'undefined' || isGleapLocalStorageDisabled()) return undefined;
 
     try {
       const data = JSON.parse(localStorage.getItem(localStorageKey));
@@ -793,9 +798,13 @@ export default class GleapCopilotTours {
       copilotJoinedContainerId,
       getJoinedIndicatorPositionClass(this.productTourData?.joinedIndicatorPosition),
     );
+    const safeAvatar = isSafeMediaUrl(this.productTourData?.kaiAvatar)
+      ? `<img class="${copilotJoinedContainerId}-avatar" src="${escapeHtml(this.productTourData.kaiAvatar)}" />`
+      : '';
+    const safeSlug = escapeHtml(this.productTourData?.kaiSlug ?? '');
     copilotInfoContainer.innerHTML = `
-      <img class="${copilotJoinedContainerId}-avatar" src="${this.productTourData?.kaiAvatar}" />
-      <span>${this.productTourData?.kaiSlug}</span>
+      ${safeAvatar}
+      <span>${safeSlug}</span>
       <div class="${copilotJoinedContainerId}-mute">
         ${loadIcon(this.audioMuted ? 'unmute' : 'mute')}
       </div>
@@ -953,8 +962,8 @@ export default class GleapCopilotTours {
               if (e?.target?.value?.length === 0) return;
               const cursor = document.getElementById(`copilot-info-bubble-content`);
               if (!cursor) return;
-              cursor.innerHTML = `${GleapTranslationManager.translateText(
-                'next'
+              cursor.innerHTML = `${escapeHtml(
+                GleapTranslationManager.translateText('next')
               )} <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 448 512">
   <path fill="currentColor" d="M438.6 278.6c12.5-12.5 12.5-32.8 0-45.3l-160-160c-12.5-12.5-32.8-12.5-45.3 0s-12.5 32.8 0 45.3L338.8 224 32 224c-17.7 0-32 14.3-32 32s14.3 32 32 32l306.7 0L233.4 393.4c-12.5 12.5-12.5 32.8 0 45.3s32.8 12.5 45.3 0l160-160z"/>
 </svg>`;

@@ -6,9 +6,43 @@ export const DEFAULT_NETWORK_LOG_BLACKLIST = ['gleap.io', 'gleap.ai'];
 export const REDACTED_VALUE = '[REDACTED]';
 export const BODY_NOT_CAPTURED = '[body not captured]';
 
-// Credentials are masked (key kept, value replaced) whatever the project settings say. Gleap-Hash and
-// Gleap-Grant are the widget session's credentials (on the SDK's own calls through a custom api url).
-const ALWAYS_MASKED_HEADERS = ['authorization', 'proxy-authorization', 'cookie', 'set-cookie', 'gleap-hash', 'gleap-grant'];
+// Credentials are masked (key kept, value replaced) whatever the project settings say. Gleap-Hash,
+// Gleap-Grant and X-File-Session are the widget session's credentials.
+const ALWAYS_MASKED_HEADERS = [
+  'authorization',
+  'proxy-authorization',
+  'cookie',
+  'set-cookie',
+  'x-api-key',
+  'api-key',
+  'x-auth-token',
+  'x-access-token',
+  'x-csrf-token',
+  'x-xsrf-token',
+  'x-session-token',
+  'x-amz-security-token',
+  'api-token',
+  'gleap-hash',
+  'gleap-grant',
+  'x-file-session',
+];
+
+const CREDENTIAL_URL_PARAMS = [
+  'token',
+  'access_token',
+  'id_token',
+  'refresh_token',
+  'api_key',
+  'apikey',
+  'password',
+  'secret',
+  'jwt',
+  'x-amz-security-token',
+  'x-amz-signature',
+  'sig',
+];
+
+const NO_RULES = Object.freeze({ props: [], paths: [] });
 
 // Guards the recursive walks against pathological nesting. A body nested deeper than this is
 // dropped instead of being sent unredacted.
@@ -57,15 +91,16 @@ export const apiUrlBlacklistEntry = (apiUrl) => {
 };
 
 /**
- * True when the url contains any blacklist entry (substring match).
+ * True when the url contains any blacklist entry (case-insensitive substring match).
  */
 export const isBlacklistedUrl = (url, blacklist) => {
   if (typeof url !== 'string' || !Array.isArray(blacklist)) {
     return false;
   }
+  const lowerUrl = url.toLowerCase();
   for (let i = 0; i < blacklist.length; i++) {
     const entry = blacklist[i];
-    if (typeof entry === 'string' && entry.length > 0 && url.indexOf(entry) !== -1) {
+    if (typeof entry === 'string' && entry.length > 0 && lowerUrl.indexOf(entry.toLowerCase()) !== -1) {
       return true;
     }
   }
@@ -176,56 +211,82 @@ const decodeParamName = (rawName) => {
   }
 };
 
-/**
- * Removes the params named like a prop (case-insensitive) from "a=1&b=2". Kept params keep
- * their original encoding. Returns the input string when nothing was removed.
- */
-export const redactParams = (query, rules) => {
-  if (typeof query !== 'string' || query.length === 0 || rules.props.length === 0) {
+// "user[password]" is the param "password" of an object: its last part counts.
+const lastNamePart = (name) => {
+  const nested = /\[([^[\]]+)\]$/.exec(name);
+  return (nested ? nested[1] : name).toLowerCase();
+};
+
+const redactParamList = ({ query, rules, maskCredentials }) => {
+  if (typeof query !== 'string' || query.length === 0) {
     return query;
   }
 
-  const parts = query.split('&');
   const kept = [];
   let changed = false;
-  for (let i = 0; i < parts.length; i++) {
-    const part = parts[i];
+  query.split('&').forEach((part) => {
     const separator = part.indexOf('=');
-    const name = decodeParamName(separator === -1 ? part : part.slice(0, separator));
+    const rawName = separator === -1 ? part : part.slice(0, separator);
+    const value = separator === -1 ? '' : part.slice(separator + 1);
+    const name = decodeParamName(rawName);
     if (part.length > 0 && hasProp(rules, name)) {
+      changed = true;
+    } else if (maskCredentials && value.length > 0 && CREDENTIAL_URL_PARAMS.indexOf(lastNamePart(name)) !== -1) {
+      kept.push(rawName + '=' + REDACTED_VALUE);
       changed = true;
     } else {
       kept.push(part);
     }
-  }
+  });
   return changed ? kept.join('&') : query;
 };
 
 /**
- * Removes query params named like a prop. The fragment is kept as is.
+ * Removes the params named like a prop (case-insensitive) from "a=1&b=2". Kept params keep
+ * their original encoding. Returns the input string when nothing was removed.
  */
-export const redactUrl = (url, rules) => {
-  if (typeof url !== 'string' || rules.props.length === 0) {
-    return url;
-  }
+export const redactParams = (query, rules) => redactParamList({ query, rules, maskCredentials: false });
 
-  const hashIndex = url.indexOf('#');
-  const beforeHash = hashIndex === -1 ? url : url.slice(0, hashIndex);
-  const queryIndex = beforeHash.indexOf('?');
+// "path?query" with its query redacted; the "?" goes when no param is left.
+const redactQueryPart = (text, rules) => {
+  const queryIndex = text.indexOf('?');
   if (queryIndex === -1) {
+    return text;
+  }
+  const query = text.slice(queryIndex + 1);
+  const redacted = redactParamList({ query, rules, maskCredentials: true });
+  if (redacted === query) {
+    return text;
+  }
+  return text.slice(0, queryIndex) + (redacted.length > 0 ? '?' + redacted : '');
+};
+
+/**
+ * Removes the query and fragment params named like a prop from a url and masks its credentials,
+ * whatever the project settings say: the user info, and params like token or X-Amz-Signature.
+ * The fragment is covered as "#access_token=…" (OAuth) and as "#/route?token=…" (hash routers).
+ * @param {string} url
+ * @param {{ props: string[] }} [rules]
+ * @returns {string}
+ */
+export const redactUrl = (url, rules = NO_RULES) => {
+  if (typeof url !== 'string') {
     return url;
   }
 
-  const query = beforeHash.slice(queryIndex + 1);
-  const redactedQuery = redactParams(query, rules);
-  if (redactedQuery === query) {
-    return url;
+  const withoutUserInfo = url.replace(/^([a-z][a-z0-9+.-]*:)?\/\/[^/?#]*@/i, '$1//***@');
+  const hashIndex = withoutUserInfo.indexOf('#');
+  if (hashIndex === -1) {
+    return redactQueryPart(withoutUserInfo, rules);
   }
 
+  const fragment = withoutUserInfo.slice(hashIndex + 1);
+  const redacted =
+    fragment.indexOf('?') === -1
+      ? redactParamList({ query: fragment, rules, maskCredentials: true })
+      : redactQueryPart(fragment, rules);
   return (
-    beforeHash.slice(0, queryIndex) +
-    (redactedQuery.length > 0 ? '?' + redactedQuery : '') +
-    (hashIndex === -1 ? '' : url.slice(hashIndex))
+    redactQueryPart(withoutUserInfo.slice(0, hashIndex), rules) + (redacted.length > 0 || !fragment ? '#' + redacted : '')
   );
 };
 
@@ -310,9 +371,56 @@ const TRUNCATION_MARKER_PATTERN = /\n… \[truncated, [^\]]*\]$/;
 
 const escapeRegExp = (value) => value.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 
+const findStructuredValueEnd = (text, start) => {
+  const open = text.charAt(start);
+  const close = open === '{' ? '}' : ']';
+  let depth = 0;
+  let inString = false;
+  let escaped = false;
+  for (let i = start; i < text.length; i++) {
+    const ch = text.charAt(i);
+    if (inString) {
+      if (escaped) {
+        escaped = false;
+      } else if (ch === '\\') {
+        escaped = true;
+      } else if (ch === '"') {
+        inString = false;
+      }
+      continue;
+    }
+    if (ch === '"') {
+      inString = true;
+    } else if (ch === open) {
+      depth += 1;
+    } else if (ch === close) {
+      depth -= 1;
+      if (depth === 0) {
+        return i + 1;
+      }
+    }
+  }
+  return text.length;
+};
+
+const maskStructuredKeyValues = (text, key) => {
+  const keyPattern = new RegExp('"(' + escapeRegExp(key) + ')"(\\s*:\\s*)([{\\[])', 'gi');
+  let result = '';
+  let cursor = 0;
+  let match;
+  while ((match = keyPattern.exec(text)) !== null) {
+    const valueStart = match.index + match[0].length - 1;
+    const valueEnd = findStructuredValueEnd(text, valueStart);
+    result += text.slice(cursor, valueStart) + '"' + REDACTED_VALUE + '"';
+    cursor = valueEnd;
+    keyPattern.lastIndex = valueEnd;
+  }
+  return cursor === 0 ? text : result + text.slice(cursor);
+};
+
 // JSON that does not parse (a body cut at the size limit) cannot have keys removed, so the values
 // of matching keys are masked in the text instead: every prop, plus the last segment of a dotted
-// prop (its path cannot be followed). Returns the body unchanged when nothing matched.
+// prop (its path cannot be followed). Truncated object/array values under ignored keys fail closed.
 const maskUnparsableJson = (body, rules) => {
   const keys = [];
   for (let i = 0; i < rules.props.length; i++) {
@@ -331,6 +439,7 @@ const maskUnparsableJson = (body, rules) => {
   const head = marker ? body.slice(0, marker.index) : body;
   let masked = head;
   for (let i = 0; i < keys.length; i++) {
+    masked = maskStructuredKeyValues(masked, keys[i]);
     const pattern = new RegExp('"(' + escapeRegExp(keys[i]) + ')"(\\s*:\\s*)' + JSON_TEXT_VALUE_PATTERN, 'gi');
     masked = masked.replace(pattern, '"$1"$2"' + REDACTED_VALUE + '"');
   }

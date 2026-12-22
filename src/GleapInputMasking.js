@@ -156,6 +156,20 @@ export const isBlockedElement = (element, options) => {
   );
 };
 
+/**
+ * Whether the text of the element itself is kept from Gleap: a mask marker or a blocked element.
+ * @param {Element} element
+ * @param {object} options The site's Gleap.setReplayOptions.
+ */
+export const isPrivateElement = (element, options) => isMaskMarker(element, options) || isBlockedElement(element, options);
+
+/**
+ * Whether the element, or an element around it, is private (isPrivateElement).
+ * @param {Element} element
+ * @param {object} options The site's Gleap.setReplayOptions.
+ */
+export const isInsidePrivateElement = (element, options) => someAncestor(element, (el) => isPrivateElement(el, options));
+
 const hasMaskMarker = (element, options) =>
   someAncestor(element, (el) => isMaskMarker(el, options) || matchesSelector(el, VALUE_MASK_MARKER_SELECTOR));
 

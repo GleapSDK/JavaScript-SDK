@@ -1,0 +1,129 @@
+/**
+ * @vitest-environment jsdom
+ */
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+
+// Gleap.destroy leaves the page as it was, and Gleap.initialize works again after it.
+
+let Gleap;
+let sdk;
+let listening;
+
+// Every listener that is on window or document right now, by event name.
+const trackListeners = (target) => {
+  const { addEventListener, removeEventListener } = target;
+  vi.spyOn(target, 'addEventListener').mockImplementation(function (type, listener, options) {
+    listening.push({ target, type, listener });
+    return addEventListener.call(target, type, listener, options);
+  });
+  vi.spyOn(target, 'removeEventListener').mockImplementation(function (type, listener, options) {
+    const index = listening.findIndex((entry) => entry.target === target && entry.type === type && entry.listener === listener);
+    if (index !== -1) {
+      listening.splice(index, 1);
+    }
+    return removeEventListener.call(target, type, listener, options);
+  });
+};
+
+// jsdom's selector engine listens for these two itself.
+const JSDOM_LISTENERS = ['mouseover', 'mouseout'];
+
+const eventNames = () =>
+  listening
+    .map((entry) => entry.type)
+    .filter((type) => !JSDOM_LISTENERS.includes(type))
+    .sort();
+
+const initialize = () => {
+  Gleap.initialize('PROJECT_ID');
+  sdk.GleapFrameManager.getInstance();
+  sdk.GleapProductTours.getInstance();
+  sdk.GleapBannerManager.getInstance();
+  sdk.GleapModalManager.getInstance();
+};
+
+beforeEach(async () => {
+  vi.useFakeTimers();
+  listening = [];
+  vi.stubGlobal(
+    'XMLHttpRequest',
+    class {
+      open() {}
+      setRequestHeader() {}
+      send() {}
+    }
+  );
+  trackListeners(window);
+  trackListeners(document);
+  vi.resetModules();
+  sdk = await import('./Gleap');
+  Gleap = sdk.default;
+});
+
+afterEach(() => {
+  Gleap.destroy();
+  vi.useRealTimers();
+  vi.restoreAllMocks();
+  vi.unstubAllGlobals();
+  localStorage.clear();
+});
+
+describe('Gleap.destroy', () => {
+  it('takes every listener and console wrapper off the page and stops its timers', () => {
+    const consoleLog = console.log;
+    initialize();
+    expect(eventNames()).toContain('message');
+    expect(console.log).not.toBe(consoleLog);
+
+    Gleap.destroy();
+
+    expect(eventNames()).toEqual([]);
+    expect(console.log).toBe(consoleLog);
+    vi.advanceTimersByTime(0); // jsdom's own storage events
+    expect(vi.getTimerCount()).toBe(0);
+  });
+
+  it('is followed by the same listeners after the next initialize, each once', () => {
+    initialize();
+    const before = eventNames();
+    Gleap.destroy();
+    initialize();
+    expect(eventNames()).toEqual(before);
+
+    Gleap.destroy();
+    expect(eventNames()).toEqual([]);
+  });
+
+  it('keeps the urls the app set', () => {
+    Gleap.setFrameUrl('https://messenger.example.com');
+    Gleap.setBannerUrl('https://banner.example.com');
+    initialize();
+    Gleap.destroy();
+    initialize();
+
+    expect(sdk.GleapFrameManager.getInstance().frameUrl).toBe('https://messenger.example.com');
+    expect(sdk.GleapBannerManager.getInstance().bannerUrl).toBe('https://banner.example.com');
+  });
+
+  it('keeps the console log and goes on after the next initialize', () => {
+    vi.spyOn(console, 'info').mockImplementation(() => {});
+    initialize();
+    console.info('before');
+    Gleap.destroy();
+    console.info('between');
+    initialize();
+    console.info('after');
+
+    const logs = sdk.GleapConsoleLogManager.getInstance().getLogs();
+    expect(logs.filter((entry) => entry.priority === 'INFO').map((entry) => entry.log)).toEqual(['before', 'after']);
+  });
+
+  it('leaves the console log off when the app disabled it', () => {
+    initialize();
+    Gleap.disableConsoleLogOverwrite();
+    Gleap.destroy();
+    const consoleLog = console.log;
+    initialize();
+    expect(console.log).toBe(consoleLog);
+  });
+});

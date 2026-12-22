@@ -1,5 +1,6 @@
 // What a notification card shows of its message and its sender. Strings only,
 // so the notification manager can keep building its cards as markup.
+import { escapeHtml } from './GleapHtmlSanitizer';
 
 const MESSAGE_AVATAR_CLASS = 'gleap-notification-item-avatar';
 
@@ -16,15 +17,13 @@ export const notificationCardText = (data) => {
   return typeof text === 'string' ? text : '';
 };
 
-const MARKUP_CHARACTERS = Object.freeze({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' });
-
 /**
  * A message as markup that shows it as plain text: what looks like a tag or an entity in it
  * is displayed, never interpreted.
  * @param {string} text
  * @returns {string}
  */
-export const notificationTextMarkup = (text) => String(text || '').replace(/[&<>"']/g, (char) => MARKUP_CHARACTERS[char]);
+export const notificationTextMarkup = (text) => escapeHtml(text || '');
 
 // A letter or digit of any script, without a Unicode property class in a pattern: the build
 // would write such a class out as every range it stands for, in a bundle every page downloads.

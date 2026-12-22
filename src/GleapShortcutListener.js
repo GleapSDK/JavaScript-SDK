@@ -30,14 +30,15 @@ export default class GleapShortcutListener {
       return code;
     };
 
-    this.shortCutListener = document.addEventListener('keyup', function (e) {
+    this.shortCutListener = (e) => {
       const char = charForEvent(e);
       if (e.ctrlKey && (char === 'u' || char === 'U' || char === 85)) {
         Gleap.startFeedbackFlowWithOptions('bugreporting', {
           autostartDrawing: true,
         });
       }
-    });
+    };
+    document.addEventListener('keyup', this.shortCutListener);
   }
 
   stop() {
