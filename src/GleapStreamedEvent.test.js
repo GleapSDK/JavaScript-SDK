@@ -1,5 +1,5 @@
 import { describe, it, test, expect, vi, beforeEach, afterEach } from 'vitest';
-import Gleap, { GleapMetaDataManager, GleapNotificationManager, GleapSession } from './Gleap';
+import Gleap, { GleapEventManager, GleapMetaDataManager, GleapNotificationManager, GleapSession } from './Gleap';
 import GleapStreamedEvent from './GleapStreamedEvent';
 
 // Stub the barrel so the real GleapStreamedEvent loads without a DOM or the
@@ -511,5 +511,29 @@ describe('WebSocket reconnects', () => {
     expect(reconnectsAfter(120000)).toBe(false);
     window.dispatchEvent(new Event('online'));
     expect(sockets).toHaveLength(2);
+  });
+});
+
+describe('processMessage — checklist updates', () => {
+  afterEach(() => {
+    delete global.window;
+  });
+
+  it('reports only the steps that were not completed before', () => {
+    global.window = {};
+    GleapEventManager.notifyEvent.mockClear();
+    new GleapStreamedEvent().processMessage({
+      name: 'checklist',
+      data: {
+        id: 'checklist',
+        status: 'active',
+        steps: [{ id: 'a' }, { id: 'b' }, { id: 'c' }],
+        completedStepsBefore: ['a'],
+        completedSteps: ['a', 'b'],
+      },
+    });
+
+    const reported = GleapEventManager.notifyEvent.mock.calls.filter(([name]) => name === 'checklist-step-completed');
+    expect(reported.map(([, data]) => data.stepId)).toEqual(['b']);
   });
 });

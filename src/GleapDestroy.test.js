@@ -83,6 +83,21 @@ describe('Gleap.destroy', () => {
     expect(vi.getTimerCount()).toBe(0);
   });
 
+  it('takes the notification cards off the page, and the next initialize can show them again', () => {
+    const container = () => document.querySelectorAll('.gleap-notification-container').length;
+    sdk.GleapConfigManager.getInstance().flowConfig = { feedbackButtonPosition: 'BOTTOM_RIGHT' };
+    initialize();
+    sdk.GleapNotificationManager.getInstance().injectNotificationUI();
+    expect(container()).toBe(1);
+
+    Gleap.destroy();
+    expect(container()).toBe(0);
+
+    initialize();
+    sdk.GleapNotificationManager.getInstance().injectNotificationUI();
+    expect(container()).toBe(1);
+  });
+
   it('is followed by the same listeners after the next initialize, each once', () => {
     initialize();
     const before = eventNames();
