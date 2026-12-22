@@ -4,30 +4,30 @@
 
 ### Breaking changes
 - Phones in landscape show the widget, card surveys and the capture toolbar in their phone layout, as in portrait: the widget opens full screen. If your page hides its own elements while the widget is open on phones, check landscape too. ([#284](https://github.com/GleapSDK/JavaScript-SDK/pull/284))
-- Network logs mask more credentials, whatever the project settings say: headers such as `X-Api-Key`, `X-Auth-Token` and `X-CSRF-Token`, and URL parameters such as `token`, `password` and `sig` show `[REDACTED]`. ([#PRNUM](https://github.com/GleapSDK/JavaScript-SDK/pull/PRNUM))
-- Console logs mask passwords, tokens, API keys, authorization and cookie values, JWTs and private keys. ([#PRNUM](https://github.com/GleapSDK/JavaScript-SDK/pull/PRNUM))
-- Texts of checklists, product tours, tooltips and notification cards are cleaned before they are shown: formatting, images, videos, links and embeds from an `http(s)` address stay, scripts and event handlers in them no longer run. ([#PRNUM](https://github.com/GleapSDK/JavaScript-SDK/pull/PRNUM))
-- `Gleap.disableConsoleLogOverwrite()` also stops the entries for clicks. ([#PRNUM](https://github.com/GleapSDK/JavaScript-SDK/pull/PRNUM))
-- `Gleap.disableLocalStorage()` also covers cached settings, closed banners and unfinished product tours, not only the session. Call it before `Gleap.initialize()`. ([#PRNUM](https://github.com/GleapSDK/JavaScript-SDK/pull/PRNUM))
-- `Gleap.destroy()` also removes the console wrapper, open modals, tooltips, a running product tour and every listener and timer the SDK has on the page. `Gleap.initialize()` puts them back. ([#PRNUM](https://github.com/GleapSDK/JavaScript-SDK/pull/PRNUM))
+- Network logs mask more credentials, whatever the project settings say: headers such as `X-Api-Key`, `X-Auth-Token` and `X-CSRF-Token`, and URL parameters such as `token`, `password` and `sig` show `[REDACTED]`. ([#289](https://github.com/GleapSDK/JavaScript-SDK/pull/289))
+- Console logs mask passwords, tokens, API keys, authorization and cookie values, JWTs and private keys. ([#289](https://github.com/GleapSDK/JavaScript-SDK/pull/289))
+- Texts of checklists, product tours, tooltips and notification cards are cleaned before they are shown: formatting, images, videos, links and embeds from an `http(s)` address stay, scripts and event handlers in them no longer run. ([#289](https://github.com/GleapSDK/JavaScript-SDK/pull/289))
+- `Gleap.disableConsoleLogOverwrite()` also stops the entries for clicks. ([#289](https://github.com/GleapSDK/JavaScript-SDK/pull/289))
+- `Gleap.disableLocalStorage()` also covers cached settings, closed banners and unfinished product tours, not only the session. Call it before `Gleap.initialize()`. ([#289](https://github.com/GleapSDK/JavaScript-SDK/pull/289))
+- `Gleap.destroy()` also removes the console wrapper, open modals, tooltips, a running product tour and every listener and timer the SDK has on the page. `Gleap.initialize()` puts them back. ([#289](https://github.com/GleapSDK/JavaScript-SDK/pull/289))
 
 ### Added
-- Tickets show more about the device: connection, memory, processor cores, time zone, color scheme and whether the page was visible. Browsers that do not tell are left out. ([#PRNUM](https://github.com/GleapSDK/JavaScript-SDK/pull/PRNUM))
+- Tickets show more about the device: connection, memory, processor cores, time zone, color scheme and whether the page was visible. Browsers that do not tell are left out. ([#289](https://github.com/GleapSDK/JavaScript-SDK/pull/289))
 
 ### Changed
 - The build uses `fflate` 0.4.9, which fixes a hang on malformed ZIP files in code the SDK does not call. The bundles are unchanged. ([#280](https://github.com/GleapSDK/JavaScript-SDK/pull/280))
-- The bundle is about 15% smaller before compression. It is built for the browsers it already needed: Chrome and Edge 80, Firefox 74 and Safari 13.1 or newer. ([#PRNUM](https://github.com/GleapSDK/JavaScript-SDK/pull/PRNUM))
+- The bundle is about 15% smaller before compression. It is built for the browsers it already needed: Chrome and Edge 80, Firefox 74 and Safari 13.1 or newer. ([#289](https://github.com/GleapSDK/JavaScript-SDK/pull/289))
 
 ### Fixed
 - The widget window no longer reaches under Safari's floating toolbar on an iPad or an unfolded iPhone Duo, where its top and its close button were hidden: it takes its height from the visible part of the page. ([#283](https://github.com/GleapSDK/JavaScript-SDK/pull/283))
 - On an unfolded iPhone Duo, the open keyboard no longer covers the bottom of the widget window: the window ends where the keyboard starts. ([#283](https://github.com/GleapSDK/JavaScript-SDK/pull/283))
 - Reply buttons under a chat message's notification card stay disabled while the answer is being sent, also when the cards are drawn again, for example after the widget is closed. ([#279](https://github.com/GleapSDK/JavaScript-SDK/pull/279))
 - `sdk.gleap.io` serves versions 19.5.0, 19.5.1, 19.6.0, 19.6.1, 19.7.0, 19.8.0, 19.8.1 and 19.9.0 (for example `https://sdk.gleap.io/19.9.0/index.js`). Their URLs answered 404. ([#281](https://github.com/GleapSDK/JavaScript-SDK/pull/281))
-- Reading a slow response for the network log ends after 30 seconds, and as soon as network logging stops. ([#PRNUM](https://github.com/GleapSDK/JavaScript-SDK/pull/PRNUM))
-- Entries in the network log blocklist match in upper and lower case, and an ignored field that holds an object or a list is also masked in a JSON body that was cut at the length limit. ([#PRNUM](https://github.com/GleapSDK/JavaScript-SDK/pull/PRNUM))
-- The console log no longer fails on frames of other sites, repeats an error's message, or lists text of a clicked element that screenshots and replays mask. ([#PRNUM](https://github.com/GleapSDK/JavaScript-SDK/pull/PRNUM))
-- Only WebGL canvases are prepared for screenshots. Other canvas contexts are created exactly as your page asks. ([#PRNUM](https://github.com/GleapSDK/JavaScript-SDK/pull/PRNUM))
-- The session cookie is sent with `SameSite=Lax`, and with `Secure` on https. ([#PRNUM](https://github.com/GleapSDK/JavaScript-SDK/pull/PRNUM))
+- Reading a slow response for the network log ends after 30 seconds, and as soon as network logging stops. ([#289](https://github.com/GleapSDK/JavaScript-SDK/pull/289))
+- Entries in the network log blocklist match in upper and lower case, and an ignored field that holds an object or a list is also masked in a JSON body that was cut at the length limit. ([#289](https://github.com/GleapSDK/JavaScript-SDK/pull/289))
+- The console log no longer fails on frames of other sites, repeats an error's message, or lists text of a clicked element that screenshots and replays mask. ([#289](https://github.com/GleapSDK/JavaScript-SDK/pull/289))
+- Only WebGL canvases are prepared for screenshots. Other canvas contexts are created exactly as your page asks. ([#289](https://github.com/GleapSDK/JavaScript-SDK/pull/289))
+- The session cookie is sent with `SameSite=Lax`, and with `Secure` on https. ([#289](https://github.com/GleapSDK/JavaScript-SDK/pull/289))
 
 ## 19.12.0
 
