@@ -1,5 +1,13 @@
 # Changelog
 
+## Unreleased
+
+### Breaking changes
+- None.
+
+### Changed
+- The bundle is about 15% smaller before compression. It is built for the browsers it already needed: Chrome and Edge 80, Firefox 74 and Safari 13.1 or newer. ([#291](https://github.com/GleapSDK/JavaScript-SDK/pull/291))
+
 ## 19.13.0
 
 ### Breaking changes
