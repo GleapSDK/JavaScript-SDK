@@ -82,6 +82,11 @@ export namespace Gleap {
   function removeCustomData(key: string): void;
   function clearCustomData(): void;
   function playSound(play: boolean): void;
+  /**
+   * Takes everything of Gleap off the page: the widget, banners, modals, tooltips, a running
+   * product tour, and every listener, timer and console wrapper of the SDK. The session ends.
+   * `initialize` starts it again.
+   */
   function destroy(): void;
   function showAiChatbar(): void;
   function hideAiChatbar(): void;
@@ -206,7 +211,12 @@ export namespace Gleap {
     headerColor2?: string,
     headerColor3?: string
   ): void;
+  /**
+   * Leaves the page's console methods as they are: console lines are no longer recorded for
+   * tickets. Clicks still are.
+   */
   function disableConsoleLogOverwrite(): void;
+  /** @deprecated Use setOfflineMode. setLiveSite(false) does the same as setOfflineMode(true). */
   function setLiveSite(isLiveSite: boolean): void;
   function enableShortcuts(enabled: boolean): void;
   function setLanguage(language: string): void;
@@ -363,6 +373,12 @@ export namespace Gleap {
   function close(resetRoutes?: boolean): void;
   function hide(): void;
   function setUseCookies(useCookies: boolean): void;
+  /**
+   * Keeps the session and the identity out of localStorage. Call it before `initialize`. Cached
+   * settings, closed banners and unfinished product tours are still stored; for the session
+   * cookie see `setUseCookies`.
+   */
+  function disableLocalStorage(): void;
   /** Treat the site as not reachable from the internet, like localhost: screenshots embed its CSS and images instead of loading them from the site later. */
   function setOfflineMode(offlineMode: boolean): void;
   /**

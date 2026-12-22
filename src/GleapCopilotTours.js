@@ -1,6 +1,5 @@
 import { GleapConfigManager, GleapTranslationManager } from './Gleap';
 import { applyGleapCSPNonce } from './GleapHelper';
-import { isGleapLocalStorageDisabled } from './GleapStoragePolicy';
 import { escapeHtml, isSafeMediaUrl } from './GleapHtmlSanitizer';
 import { addPageListeners } from './GleapPageListeners';
 import { typeIntoElement } from './GleapInputFiller';
@@ -235,7 +234,7 @@ export default class GleapCopilotTours {
 
   storeUncompletedTour() {
     if (typeof window === 'undefined') return;
-    if (this.productTourId && this.productTourData && !isGleapLocalStorageDisabled()) {
+    if (this.productTourId && this.productTourData) {
       try {
         let data = JSON.parse(
           JSON.stringify({
@@ -260,7 +259,7 @@ export default class GleapCopilotTours {
   // audio decision has to survive with it. Without this the visitor is re-prompted - or talked at -
   // after every navigation, no matter what they picked before.
   loadStoredAudioMuted() {
-    if (typeof window === 'undefined' || isGleapLocalStorageDisabled()) return undefined;
+    if (typeof window === 'undefined') return undefined;
 
     try {
       const data = JSON.parse(localStorage.getItem(localStorageKey));
@@ -374,13 +373,13 @@ export default class GleapCopilotTours {
     }
   }
 
-  cleanup() {
+  /** Takes the tour off the page: faded out, or at once (`fade: false`, Gleap.destroy). */
+  cleanup({ fade = true } = {}) {
     if (typeof window === 'undefined') return;
-    document.body.classList.add('gl-copilot-fade-out');
     if (this.currentAudio) {
       this.currentAudio.pause();
     }
-    setTimeout(() => {
+    const removeElements = () => {
       if (this._pointerContainer) {
         this._pointerContainer.remove();
         this._pointerContainer = null;
@@ -393,7 +392,13 @@ export default class GleapCopilotTours {
       const styleNode = document.getElementById(styleId);
       if (styleNode) styleNode.remove();
       document.body.classList.remove('gl-copilot-fade-out');
-    }, 800);
+    };
+    if (fade) {
+      document.body.classList.add('gl-copilot-fade-out');
+      setTimeout(removeElements, 800);
+    } else {
+      removeElements();
+    }
 
     this.productTourId = undefined;
     this.productTourData = undefined;

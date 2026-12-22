@@ -1,6 +1,6 @@
 import { isMobile } from './GleapHelper';
 import { redactUrl } from './GleapNetworkLogSanitizer';
-import { collectBrowserSignals, parseBrowserInfo, parseOsName } from './GleapTelemetry';
+import { parseBrowserInfo, parseOsName } from './GleapBrowserInfo';
 
 export default class GleapMetaDataManager {
   sessionStart = new Date();
@@ -113,7 +113,6 @@ export default class GleapMetaDataManager {
       sdkVersion: SDK_VERSION,
       sdkType: 'javascript',
       environment: this.environment,
-      ...collectBrowserSignals(),
     };
   }
 }

@@ -69,14 +69,13 @@ describe('GleapMetaDataManager env data controls', () => {
     expect(metaData.sdkType).toBe('javascript');
   });
 
-  test('ignores env data props case-insensitively including new telemetry signals', () => {
-    GleapMetaDataManager.setEnvDataPropsToIgnore(['NETWORKSTATUS', 'TimeZone', 'colorscheme']);
+  test('ignores env data props in upper and lower case', () => {
+    GleapMetaDataManager.setEnvDataPropsToIgnore(['CURRENTURL', 'Useragent']);
 
     const metaData = GleapMetaDataManager.getInstance().getMetaData();
 
-    expect(metaData).not.toHaveProperty('networkStatus');
-    expect(metaData).not.toHaveProperty('timezone');
-    expect(metaData).not.toHaveProperty('colorScheme');
+    expect(metaData).not.toHaveProperty('currentUrl');
+    expect(metaData).not.toHaveProperty('userAgent');
     expect(metaData.sdkType).toBe('javascript');
   });
 

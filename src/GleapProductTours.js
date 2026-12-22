@@ -1,4 +1,3 @@
-import { isGleapLocalStorageDisabled } from './GleapStoragePolicy';
 import { escapeHtml, isSafeMediaUrl, sanitizeRichHtml } from './GleapHtmlSanitizer';
 import { addPageListeners } from './GleapPageListeners';
 import { loadIcon } from './UI';
@@ -50,7 +49,7 @@ export default class GleapProductTours {
       this.gleapTourObj = undefined;
     }
     if (GleapCopilotTours.instance?.productTourId) {
-      GleapCopilotTours.instance.cleanup();
+      GleapCopilotTours.instance.cleanup({ fade: false });
     }
     this.removeClickListener();
     this.productTourData = undefined;
@@ -142,9 +141,6 @@ export default class GleapProductTours {
   }
 
   loadUncompletedTour() {
-    if (isGleapLocalStorageDisabled()) {
-      return null;
-    }
     try {
       const data = JSON.parse(localStorage.getItem(localStorageKey));
       if (data?.tourData && data?.tourId) {
@@ -156,9 +152,6 @@ export default class GleapProductTours {
   }
 
   storeUncompletedTour() {
-    if (isGleapLocalStorageDisabled()) {
-      return;
-    }
     if (this.productTourId && this.productTourData) {
       try {
         let data = JSON.parse(

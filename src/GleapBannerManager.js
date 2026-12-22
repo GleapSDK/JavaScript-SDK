@@ -3,7 +3,6 @@ import { isOutboundActionBlocked } from './GleapCaptureSettings';
 import { bootstrapGleapFrame } from './GleapHelper';
 import { frameTargetOrigin, originMatchesUrl } from './GleapMessageSecurity';
 import { addPageListeners } from './GleapPageListeners';
-import { isGleapLocalStorageDisabled } from './GleapStoragePolicy';
 
 const clipsOverflow = (style) => {
   if (!style) {
@@ -281,9 +280,6 @@ export default class GleapBannerManager {
   }
 
   loadClosedBanners() {
-    if (isGleapLocalStorageDisabled()) {
-      return [];
-    }
     try {
       const key = this.closedBannersKey();
       if (!key) {
@@ -297,9 +293,6 @@ export default class GleapBannerManager {
   }
 
   rememberClosedBanner(outboundId) {
-    if (isGleapLocalStorageDisabled()) {
-      return;
-    }
     try {
       const key = this.closedBannersKey();
       if (!key) {

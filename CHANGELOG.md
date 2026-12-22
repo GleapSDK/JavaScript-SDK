@@ -6,17 +6,11 @@
 - Phones in landscape show the widget, card surveys and the capture toolbar in their phone layout, as in portrait: the widget opens full screen. If your page hides its own elements while the widget is open on phones, check landscape too. ([#284](https://github.com/GleapSDK/JavaScript-SDK/pull/284))
 - Network logs mask more credentials, whatever the project settings say: headers such as `X-Api-Key`, `X-Auth-Token` and `X-CSRF-Token`, and URL parameters such as `token`, `password` and `sig` show `[REDACTED]`. ([#289](https://github.com/GleapSDK/JavaScript-SDK/pull/289))
 - Console logs mask passwords, tokens, API keys, authorization and cookie values, JWTs and private keys. ([#289](https://github.com/GleapSDK/JavaScript-SDK/pull/289))
-- Texts of checklists, product tours, tooltips and notification cards are cleaned before they are shown: formatting, images, videos, links and embeds from an `http(s)` address stay, scripts and event handlers in them no longer run. ([#289](https://github.com/GleapSDK/JavaScript-SDK/pull/289))
-- `Gleap.disableConsoleLogOverwrite()` also stops the entries for clicks. ([#289](https://github.com/GleapSDK/JavaScript-SDK/pull/289))
-- `Gleap.disableLocalStorage()` also covers cached settings, closed banners and unfinished product tours, not only the session. Call it before `Gleap.initialize()`. ([#289](https://github.com/GleapSDK/JavaScript-SDK/pull/289))
+- Texts of checklists, product tours and tooltips are cleaned before they are shown: formatting, images, videos, links and embeds from an `http(s)` address stay, scripts and event handlers in them no longer run. ([#289](https://github.com/GleapSDK/JavaScript-SDK/pull/289))
 - `Gleap.destroy()` also removes the console wrapper, open modals, tooltips, a running product tour and every listener and timer the SDK has on the page. `Gleap.initialize()` puts them back. ([#289](https://github.com/GleapSDK/JavaScript-SDK/pull/289))
-
-### Added
-- Tickets show more about the device: connection, memory, processor cores, time zone, color scheme and whether the page was visible. Browsers that do not tell are left out. ([#289](https://github.com/GleapSDK/JavaScript-SDK/pull/289))
 
 ### Changed
 - The build uses `fflate` 0.4.9, which fixes a hang on malformed ZIP files in code the SDK does not call. The bundles are unchanged. ([#280](https://github.com/GleapSDK/JavaScript-SDK/pull/280))
-- The bundle is about 15% smaller before compression. It is built for the browsers it already needed: Chrome and Edge 80, Firefox 74 and Safari 13.1 or newer. ([#289](https://github.com/GleapSDK/JavaScript-SDK/pull/289))
 
 ### Fixed
 - The widget window no longer reaches under Safari's floating toolbar on an iPad or an unfolded iPhone Duo, where its top and its close button were hidden: it takes its height from the visible part of the page. ([#283](https://github.com/GleapSDK/JavaScript-SDK/pull/283))
@@ -27,7 +21,9 @@
 - Entries in the network log blocklist match in upper and lower case, and an ignored field that holds an object or a list is also masked in a JSON body that was cut at the length limit. ([#289](https://github.com/GleapSDK/JavaScript-SDK/pull/289))
 - The console log no longer fails on frames of other sites, repeats an error's message, or lists text of a clicked element that screenshots and replays mask. ([#289](https://github.com/GleapSDK/JavaScript-SDK/pull/289))
 - Only WebGL canvases are prepared for screenshots. Other canvas contexts are created exactly as your page asks. ([#289](https://github.com/GleapSDK/JavaScript-SDK/pull/289))
-- The session cookie is sent with `SameSite=Lax`, and with `Secure` on https. ([#289](https://github.com/GleapSDK/JavaScript-SDK/pull/289))
+- `Gleap.sendAgentMessage()` and `Gleap.createAgentChat()` send a message right after the previous answer or a cancelled one. It was dropped without an error, and the chat waited forever. A message sent while the agent still answers now fails with `Agent execution already in progress.`, and an answer whose connection breaks off with `Stream interrupted.`. ([#289](https://github.com/GleapSDK/JavaScript-SDK/pull/289))
+- `checklist-step-completed` fires once, for the step that was just completed, not again for every step completed before. ([#289](https://github.com/GleapSDK/JavaScript-SDK/pull/289))
+- `Gleap.setLiveSite()` works again: it was declared in the types but missing, so calling it threw an error. It is deprecated, use `Gleap.setOfflineMode()`. ([#289](https://github.com/GleapSDK/JavaScript-SDK/pull/289))
 
 ## 19.12.0
 

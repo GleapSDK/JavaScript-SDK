@@ -25,7 +25,6 @@ import {
   runFunctionWhenDomIsReady,
   setGleapCSPNonce,
 } from './GleapHelper';
-import { setGleapLocalStorageDisabled } from './GleapStoragePolicy';
 import GleapMarkerManager from './GleapMarkerManager';
 import GleapMetaDataManager from './GleapMetaDataManager';
 import GleapModalManager from './GleapModalManager';
@@ -166,6 +165,11 @@ class Gleap {
   static setOfflineMode(offlineMode) {
     const instance = this.getInstance();
     instance.offlineMode = offlineMode;
+  }
+
+  /** @deprecated Use setOfflineMode: false marks a site Gleap cannot reach, like setOfflineMode(true). */
+  static setLiveSite(isLiveSite) {
+    this.setOfflineMode(!isLiveSite);
   }
 
   /**
@@ -406,7 +410,7 @@ class Gleap {
     GleapStreamedEvent.getInstance().stop();
     GleapFrameManager.getInstance().destroy();
     GleapFeedbackButtonManager.getInstance().destroy();
-    GleapNotificationManager.getInstance().clearAllNotifications(true);
+    GleapNotificationManager.getInstance().destroy();
     GleapTabCommunication.getInstance().stop();
     GleapAiChatbarManager.getInstance().destroy();
     GleapBannerManager.getInstance().removeBannerUI();
@@ -492,7 +496,6 @@ class Gleap {
   }
 
   static disableLocalStorage() {
-    setGleapLocalStorageDisabled(true);
     GleapSession.getInstance().localStorageDisabled = true;
   }
 

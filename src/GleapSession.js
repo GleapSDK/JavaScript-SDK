@@ -906,7 +906,7 @@ export default class GleapSession {
       saveToGleapCache(`session-${this.sdkKey}`, session);
     }
     if (this.useCookies) {
-      setGleapCookie(`session-${this.sdkKey}`, encodeURIComponent(JSON.stringify(session)), 365, true);
+      setGleapCookie(`session-${this.sdkKey}`, encodeURIComponent(JSON.stringify(session)), 365);
     }
 
     this.session = session;

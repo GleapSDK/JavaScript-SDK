@@ -20,6 +20,7 @@ const fakeFetch = (url, { signal } = {}) => {
   answers.push({
     send: (event, data) => stream.enqueue(new TextEncoder().encode(`event: ${event}\ndata: ${JSON.stringify(data)}\n\n`)),
     end: () => stream.close(),
+    break: () => stream.error(new TypeError('network error')),
   });
   return Promise.resolve(new Response(body));
 };
@@ -93,5 +94,18 @@ describe('streamAgent', () => {
     expect(callbacks.onToken).toHaveBeenCalledTimes(1);
     expect(callbacks.onDone).not.toHaveBeenCalled();
     expect(callbacks.onError).toHaveBeenCalledWith({ message: 'Stream interrupted.' });
+  });
+
+  it('reports nothing more once the answer is complete, also when the connection breaks afterwards', async () => {
+    const callbacks = { onDone: vi.fn(), onError: vi.fn() };
+    manager.streamAgent('agent', message, callbacks);
+    await settled();
+    answers[0].send('done', { status: 'completed' });
+    await settled();
+    answers[0].break();
+    await settled();
+
+    expect(callbacks.onDone).toHaveBeenCalledTimes(1);
+    expect(callbacks.onError).not.toHaveBeenCalled();
   });
 });

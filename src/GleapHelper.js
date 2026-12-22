@@ -1,5 +1,3 @@
-import { isGleapLocalStorageDisabled } from './GleapStoragePolicy';
-
 // A nonce ends up both as a DOM attribute and inside doc.write'd markup, so only a
 // conservative token charset is accepted — anything else could close the attribute and
 // inject markup into the bootstrapped document. This is the base64 alphabet plus the
@@ -652,9 +650,6 @@ const cookieDomainAttribute = (attributeName) => {
 };
 
 export const loadFromGleapCache = (key) => {
-  if (isGleapLocalStorageDisabled()) {
-    return null;
-  }
   try {
     const cachedData = localStorage.getItem(`gleap-widget-${key}`);
     if (cachedData) {
@@ -668,7 +663,7 @@ export const loadFromGleapCache = (key) => {
 export const saveToGleapCache = (key, data) => {
   const k = `gleap-widget-${key}`;
   try {
-    if (data && !isGleapLocalStorageDisabled()) {
+    if (data) {
       localStorage.setItem(k, JSON.stringify(data));
     } else {
       localStorage.removeItem(k);

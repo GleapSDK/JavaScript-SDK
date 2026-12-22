@@ -98,6 +98,21 @@ describe('Gleap.destroy', () => {
     expect(container()).toBe(1);
   });
 
+  it('takes a running copilot tour off the page at once, without a timer', async () => {
+    const { default: GleapCopilotTours } = await import('./GleapCopilotTours');
+    initialize();
+    const tour = GleapCopilotTours.getInstance();
+    tour.productTourId = 'tour';
+    tour._pointerContainer = document.body.appendChild(document.createElement('div'));
+
+    Gleap.destroy();
+
+    expect(document.querySelectorAll('body > div')).toHaveLength(0);
+    expect(document.body.className).not.toContain('fade-out');
+    vi.advanceTimersByTime(0); // jsdom's own storage events
+    expect(vi.getTimerCount()).toBe(0);
+  });
+
   it('is followed by the same listeners after the next initialize, each once', () => {
     initialize();
     const before = eventNames();

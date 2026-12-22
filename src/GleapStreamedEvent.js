@@ -326,7 +326,7 @@ export default class GleapStreamedEvent {
               continue;
             }
             const stepIndex = i;
-            if (!completedStepsBefore.includes(step)) {
+            if (!completedStepsBefore.includes(step.id)) {
               GleapEventManager.notifyEvent('checklist-step-completed', {
                 checklistId: checklistData.id,
                 outboundId: checklistData.outboundId,

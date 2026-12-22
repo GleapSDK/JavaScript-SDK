@@ -31,11 +31,6 @@ export default class GleapClickListener {
         handleGleapLink(anchor.href);
       }
 
-      const consoleLogManager = GleapConsoleLogManager.getInstance();
-      if (consoleLogManager.disabled) {
-        return;
-      }
-
       // While a capture request hides the widget the customer uses the page, so clicks count; the
       // capture bar's own clicks don't.
       const frameManager = GleapFrameManager.getInstance();
@@ -43,7 +38,7 @@ export default class GleapClickListener {
       if (!frameManager.isOpened() || captureHidden) {
         const ownCaptureUi = e.target.closest ? e.target.closest('.gleap-capture-root') : null;
         if (!ownCaptureUi) {
-          consoleLogManager.addLog(
+          GleapConsoleLogManager.getInstance().addLog(
             describeClickedElement(e.target, GleapReplayRecorder.getInstance().customOptions),
             'CLICK'
           );
