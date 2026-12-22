@@ -84,6 +84,18 @@ describe('Gleap.destroy', () => {
     expect(vi.getTimerCount()).toBe(0);
   });
 
+  it('finishes when one part of it fails', () => {
+    initialize();
+    vi.spyOn(sdk.GleapReplayRecorder.getInstance(), 'stop').mockImplementationOnce(() => {
+      throw new Error('failed');
+    });
+
+    Gleap.destroy();
+
+    expect(eventNames()).toEqual([]);
+    expect(Gleap.instance).toBeNull();
+  });
+
   it('listens for the same events again after the next initialize', () => {
     initialize();
     const before = eventNames();
