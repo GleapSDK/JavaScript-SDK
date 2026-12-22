@@ -8,6 +8,9 @@
 ### Changed
 - The bundle is about 15% smaller before compression. It is built for the browsers it already needed: Chrome and Edge 80, Firefox 74 and Safari 13.1 or newer. ([#291](https://github.com/GleapSDK/JavaScript-SDK/pull/291))
 
+### Fixed
+- Console logs also mask a value named only `token`, such as `token=abc123` or `{"token":"abc123"}`. Lines such as `Unexpected token: }`, `token: 5` and `Failed to get token: IOException` stay readable. ([#293](https://github.com/GleapSDK/JavaScript-SDK/pull/293))
+
 ## 19.13.0
 
 ### Breaking changes
