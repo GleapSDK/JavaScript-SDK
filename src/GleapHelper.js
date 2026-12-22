@@ -597,14 +597,6 @@ export const formatRelativeTime = (value, locale) => {
   return '';
 };
 
-export const truncateString = (str, num) => {
-  if (str.length > num) {
-    return str.slice(0, num) + '...';
-  } else {
-    return str;
-  }
-};
-
 const removeSubDomain = (v) => {
   try {
     var parts = v.split('.');
@@ -670,13 +662,13 @@ export const loadFromGleapCache = (key) => {
 
 export const saveToGleapCache = (key, data) => {
   const k = `gleap-widget-${key}`;
-  if (data) {
-    try {
+  try {
+    if (data) {
       localStorage.setItem(k, JSON.stringify(data));
-    } catch (exp) {}
-  } else {
-    localStorage.removeItem(k);
-  }
+    } else {
+      localStorage.removeItem(k);
+    }
+  } catch (exp) {}
 };
 
 export const clearGleapCache = (key) => {
@@ -723,34 +715,6 @@ export const eraseGleapCookie = (name) => {
   try {
     document.cookie = name + '=; Path=/; Expires=Thu, 01 Jan 1970 00:00:01 GMT' + cookieDomainAttribute('Domain');
   } catch (exp) {}
-};
-
-export const getDOMElementDescription = (element, html = true) => {
-  var innerText = truncateString(element.innerText || '', 40)
-    .replace(/(\r\n|\n|\r)/gm, '')
-    .replace(/ +(?= )/g, '');
-  var elementId = '';
-  var elementClass = '';
-  if (typeof element.getAttribute !== 'undefined') {
-    const elemId = element.getAttribute('id');
-    if (elemId) {
-      elementId = ` id="${elemId}"`;
-    }
-    const elemClass = element.getAttribute('class');
-    if (elemClass) {
-      elementClass = ` class="${elemClass}"`;
-    }
-  }
-  const elementTag = (element.tagName || '').toLowerCase();
-
-  var htmlPre = '<';
-  var htmlPost = '>';
-  if (!html) {
-    htmlPre = '[';
-    htmlPost = ']';
-  }
-
-  return `${htmlPre}${elementTag}${elementId}${elementClass}${htmlPost}${innerText}${htmlPre}/${elementTag}${htmlPost}`;
 };
 
 export const runFunctionWhenDomIsReady = (callback) => {

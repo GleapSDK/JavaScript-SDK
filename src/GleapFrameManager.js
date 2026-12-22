@@ -22,7 +22,9 @@ import GleapAgentToolManager from './GleapAgentToolManager';
 import { getCaptureCapabilities } from './GleapCaptureSettings';
 import { forwardSurveyAnalyticsEvent } from './GleapSurveyAnalyticsForwarder';
 import { bootstrapGleapFrame, loadFromGleapCache, runFunctionWhenDomIsReady, saveToGleapCache } from './GleapHelper';
-import { frameTargetOrigin, isSafeNavigationUrl, isScriptUrl } from './GleapMessageSecurity';
+import { isSafeMediaUrl } from './GleapHtmlSanitizer';
+import { frameTargetOrigin, isSafeNavigationUrl, isScriptUrl, originMatchesUrl } from './GleapMessageSecurity';
+import { addPageListeners } from './GleapPageListeners';
 import { openFrameLink } from './GleapTourStartPage';
 import { widgetExpandMinWidth, widgetLoaderMarkup, widgetMaxHeight } from './UI';
 import { isWidgetFullScreen } from './GleapWidgetFullScreen';
@@ -102,13 +104,13 @@ export default class GleapFrameManager {
       }
 
       try {
-        window.addEventListener('resize', appHeight);
-        window.addEventListener('resize', () => this.handleViewportResize());
+        addPageListeners(window, { resize: appHeight });
+        addPageListeners(window, { resize: () => this.handleViewportResize() });
         appHeight();
         // Survey page: forward answer keys typed on the host page into the frame.
-        document.addEventListener('keydown', (event) => this.forwardSurveyKey(event));
+        addPageListeners(document, { keydown: (event) => this.forwardSurveyKey(event) });
         // Back/forward cache (iOS Safari restores pages on back/forward and when reopening a tab).
-        window.addEventListener('pageshow', (event) => this.handlePageShow(event));
+        addPageListeners(window, { pageshow: (event) => this.handlePageShow(event) });
         // Phones: keep the card survey sheet above the on-screen keyboard (iOS Safari
         // draws the keyboard over fixed elements; visualViewport shrinks instead).
         if (window.visualViewport) {
@@ -122,8 +124,7 @@ export default class GleapFrameManager {
               this.updateSurveyKeyboardInset();
             });
           };
-          window.visualViewport.addEventListener('resize', onViewport);
-          window.visualViewport.addEventListener('scroll', onViewport);
+          addPageListeners(window.visualViewport, { resize: onViewport, scroll: onViewport });
         }
       } catch (e) {}
     }
@@ -573,6 +574,9 @@ export default class GleapFrameManager {
     }
     clearTimeout(this.openAfterPingTimeout);
     this.openAfterPingTimeout = null;
+    clearTimeout(this.closeTimeout);
+    this.closeTimeout = null;
+    this.unregisterEscListener();
     this.gleapFrameContainer = null;
     this.gleapFrame = null;
     this.captureHidden = false;
@@ -834,6 +838,9 @@ export default class GleapFrameManager {
   }
 
   showImage = (url) => {
+    if (!isSafeMediaUrl(url)) {
+      return;
+    }
     runFunctionWhenDomIsReady(() => {
       var elem = document.createElement('div');
       elem.className = 'gleap-image-view';
@@ -843,7 +850,8 @@ export default class GleapFrameManager {
       elem.setAttribute('tabindex', '-1');
       elem.innerHTML = `<div class="gleap-image-view-close">
       <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512"><path d="M256 512A256 256 0 1 0 256 0a256 256 0 1 0 0 512zm97.9-320l-17 17-47 47 47 47 17 17L320 353.9l-17-17-47-47-47 47-17 17L158.1 320l17-17 47-47-47-47-17-17L192 158.1l17 17 47 47 47-47 17-17L353.9 192z"/></svg>
-      </div><img class="gleap-image-view-image" src="${url}" />`;
+      </div><img class="gleap-image-view-image" />`;
+      elem.querySelector('.gleap-image-view-image').src = url;
       document.body.appendChild(elem);
 
       const closeElement = () => {
@@ -1526,7 +1534,7 @@ export default class GleapFrameManager {
     // is no longer the Gleap frameUrl — it's the customer site's origin. We verify the message
     // source via event.source (iframe.contentWindow) instead. For backwards compatibility with
     // the legacy src-loaded iframe (fallback case), we also accept the original frameUrl origin.
-    window.addEventListener('message', (event) => {
+    const onMessage = (event) => {
       const bannerManager = GleapBannerManager.getInstance();
       const bannerFrame = bannerManager.bannerContainer
         ? bannerManager.bannerContainer.querySelector('.gleap-b-frame')
@@ -1534,8 +1542,8 @@ export default class GleapFrameManager {
 
       const sourceMatchesGleapFrame = this.gleapFrame && event.source === this.gleapFrame.contentWindow;
       const sourceMatchesBannerFrame = bannerFrame && event.source === bannerFrame.contentWindow;
-      const originMatchesGleapFrame = event.origin === this.frameUrl;
-      const originMatchesBannerFrame = event.origin === bannerManager.bannerUrl;
+      const originMatchesGleapFrame = originMatchesUrl(event.origin, this.frameUrl);
+      const originMatchesBannerFrame = originMatchesUrl(event.origin, bannerManager.bannerUrl);
 
       if (!sourceMatchesGleapFrame && !sourceMatchesBannerFrame && !originMatchesGleapFrame && !originMatchesBannerFrame) {
         return;
@@ -1568,7 +1576,8 @@ export default class GleapFrameManager {
           }
         }
       } catch (exp) {}
-    });
+    };
+    addPageListeners(window, { message: onMessage });
   }
 
   addMessageListener(callback) {

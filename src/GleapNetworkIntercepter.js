@@ -65,11 +65,13 @@ const now = () => {
 // Internal urls remembered for Resource Timing filtering, and the clock slack for their entries.
 const MAX_INTERNAL_URLS = 300;
 const INTERNAL_URL_TOLERANCE_MS = 5;
+const MAX_REQUESTS_CAP = 70;
+const STREAM_READ_TIMEOUT_MS = 30000;
 
 const elapsedSince = (start) => Math.max(0, Math.round(now() - start));
 
-const truncationMarker = (totalBytes) =>
-  '\n… [truncated, ' + (typeof totalBytes === 'number' ? totalBytes : 'more than ' + MAX_BODY_SIZE) + ' bytes]';
+const truncationMarker = (totalBytes, loggedBytes = MAX_BODY_SIZE) =>
+  '\n… [truncated, ' + (typeof totalBytes === 'number' ? totalBytes : 'more than ' + loggedBytes) + ' bytes]';
 
 const utf8Length = (text) => {
   let bytes = 0;
@@ -216,12 +218,15 @@ const createDecoder = (contentType) => {
  * Decodes the head of a body. Without a content type the bytes must be valid UTF-8 text,
  * anything else counts as binary.
  * @param {Uint8Array} bytes
- * @param {string} contentType
- * @param {boolean} requireUtf8
- * @param {number} [totalBytes] full size when known, for the truncation marker
+ * @param {object} options
+ * @param {string} options.contentType
+ * @param {boolean} options.requireUtf8
+ * @param {number} [options.totalBytes] full size when known, for the truncation marker
+ * @param {boolean} [options.isCut] the body went on after these bytes
  */
-const decodeBytes = (bytes, contentType, requireUtf8, totalBytes) => {
-  const truncated = bytes.byteLength > MAX_BODY_SIZE || (typeof totalBytes === 'number' && totalBytes > MAX_BODY_SIZE);
+const decodeBytes = (bytes, { contentType, requireUtf8, totalBytes, isCut }) => {
+  const truncated =
+    isCut || bytes.byteLength > MAX_BODY_SIZE || (typeof totalBytes === 'number' && totalBytes > MAX_BODY_SIZE);
   const head = bytes.byteLength > MAX_BODY_SIZE ? bytes.subarray(0, MAX_BODY_SIZE) : bytes;
   let text;
   try {
@@ -240,50 +245,87 @@ const decodeBytes = (bytes, contentType, requireUtf8, totalBytes) => {
   if (!truncated) {
     return text;
   }
-  return text + truncationMarker(typeof totalBytes === 'number' ? totalBytes : undefined);
+  return text + truncationMarker(typeof totalBytes === 'number' ? totalBytes : undefined, head.byteLength);
 };
 
 /**
  * Reads at most ~150 KB of a stream (a tee'd clone), then cancels it. Never buffers an
- * unbounded body.
+ * unbounded body. A body that is still open after 30 seconds (a slow stream without a streaming
+ * content type), or when logging stops, is logged as far as it was read.
+ * @param {ReadableStream} stream
+ * @param {object} options
+ * @param {string} options.contentType
+ * @param {boolean} options.requireUtf8
+ * @param {Set<Function>} options.openReads the running reads, each as a function that ends it
  * @returns {Promise<string>}
  */
-const readStreamHead = (stream, contentType, requireUtf8) => {
-  const reader = stream.getReader();
-  const chunks = [];
-  let received = 0;
+const readStreamHead = (stream, { contentType, requireUtf8, openReads }) =>
+  new Promise((resolve, reject) => {
+    const reader = stream.getReader();
+    const chunks = [];
+    let received = 0;
+    let ended = false;
+    let timeout = null;
 
-  const finish = (complete) => {
-    const bytes = new Uint8Array(received);
-    let offset = 0;
-    for (let i = 0; i < chunks.length; i++) {
-      bytes.set(chunks[i], offset);
-      offset += chunks[i].byteLength;
-    }
-    return decodeBytes(bytes, contentType, requireUtf8, complete ? received : undefined);
-  };
+    const end = (settle) => {
+      if (ended) {
+        return;
+      }
+      ended = true;
+      clearTimeout(timeout);
+      openReads.delete(cutOff);
+      settle();
+    };
 
-  const pump = () =>
-    reader.read().then((result) => {
-      if (result.done) {
-        return finish(true);
+    const decode = (complete) => {
+      if (!complete && received === 0) {
+        return BODY_NOT_CAPTURED;
       }
-      const chunk = result.value;
-      if (chunk && chunk.byteLength > 0) {
-        chunks.push(chunk instanceof Uint8Array ? chunk : new Uint8Array(chunk));
-        received += chunk.byteLength;
+      const bytes = new Uint8Array(received);
+      let offset = 0;
+      for (let i = 0; i < chunks.length; i++) {
+        bytes.set(chunks[i], offset);
+        offset += chunks[i].byteLength;
       }
-      if (received > MAX_BODY_SIZE) {
-        try {
-          reader.cancel().catch(() => {});
-        } catch (exp) {}
-        return finish(false);
-      }
-      return pump();
-    });
+      return decodeBytes(bytes, { contentType, requireUtf8, totalBytes: complete ? received : undefined, isCut: !complete });
+    };
 
-  return pump();
-};
+    const cutOff = () => {
+      end(() => resolve(decode(false)));
+      try {
+        reader.cancel().catch(() => {});
+      } catch (exp) {}
+    };
+
+    const pump = () => {
+      reader.read().then(
+        (result) => {
+          if (ended) {
+            return;
+          }
+          if (result.done) {
+            end(() => resolve(decode(true)));
+            return;
+          }
+          const chunk = result.value;
+          if (chunk && chunk.byteLength > 0) {
+            chunks.push(chunk instanceof Uint8Array ? chunk : new Uint8Array(chunk));
+            received += chunk.byteLength;
+          }
+          if (received > MAX_BODY_SIZE) {
+            cutOff();
+            return;
+          }
+          pump();
+        },
+        (error) => end(() => reject(error))
+      );
+    };
+
+    timeout = setTimeout(cutOff, STREAM_READ_TIMEOUT_MS);
+    openReads.add(cutOff);
+    pump();
+  });
 
 const readBlobHead = (blob, contentType, requireUtf8) => {
   const head = blob.size > MAX_BODY_SIZE ? blob.slice(0, MAX_BODY_SIZE + 1) : blob;
@@ -298,7 +340,7 @@ const readBlobHead = (blob, contentType, requireUtf8) => {
       reader.readAsArrayBuffer(head);
     });
   }
-  return reading.then((buffer) => decodeBytes(new Uint8Array(buffer), contentType, requireUtf8, blob.size));
+  return reading.then((buffer) => decodeBytes(new Uint8Array(buffer), { contentType, requireUtf8, totalBytes: blob.size }));
 };
 
 const summarizeFormData = (formData) => {
@@ -375,7 +417,7 @@ export const describeRequestBody = (body, contentType) => {
         tag === '[object ArrayBuffer]'
           ? new Uint8Array(body)
           : new Uint8Array(body.buffer, body.byteOffset, body.byteLength);
-      return { text: decodeBytes(bytes, contentType, kind === 'unknown', bytes.byteLength) };
+      return { text: decodeBytes(bytes, { contentType, requireUtf8: kind === 'unknown', totalBytes: bytes.byteLength }) };
     }
     if (tag === '[object Document]' || tag === '[object HTMLDocument]' || tag === '[object XMLDocument]') {
       return { text: BODY_NOT_CAPTURED };
@@ -389,7 +431,7 @@ export const describeRequestBody = (body, contentType) => {
 };
 
 // The body of a Request passed to fetch(), read from a clone taken before fetch consumes it.
-const describeRequestObjectBody = (request, method, contentType) => {
+const describeRequestObjectBody = (request, { method, contentType, openReads }) => {
   if (method === 'GET' || method === 'HEAD' || request.body === null) {
     return { text: '' };
   }
@@ -406,14 +448,19 @@ const describeRequestObjectBody = (request, method, contentType) => {
 
   const clone = request.clone();
   if (clone.body && typeof clone.body.getReader === 'function') {
-    return { text: BODY_PENDING, promise: readStreamHead(clone.body, contentType, kind === 'unknown') };
+    return {
+      text: BODY_PENDING,
+      promise: readStreamHead(clone.body, { contentType, requireUtf8: kind === 'unknown', openReads }),
+    };
   }
   // Browsers without request streams hold the body in memory already.
   return {
     text: BODY_PENDING,
     promise: clone.arrayBuffer().then((buffer) => {
       const bytes = new Uint8Array(buffer);
-      return bytes.byteLength === 0 ? '' : decodeBytes(bytes, contentType, kind === 'unknown', bytes.byteLength);
+      return bytes.byteLength === 0
+        ? ''
+        : decodeBytes(bytes, { contentType, requireUtf8: kind === 'unknown', totalBytes: bytes.byteLength });
     }),
   };
 };
@@ -514,6 +561,8 @@ class GleapNetworkIntercepter {
   // Resource Timing entries from that moment on are left out.
   internalXhrs = typeof WeakSet !== 'undefined' ? new WeakSet() : null;
   internalUrls = new Map();
+  // Bodies still being read, each as a function that ends the read.
+  openReads = new Set();
 
   // GleapNetworkIntercepter singleton
   static instance;
@@ -646,10 +695,12 @@ class GleapNetworkIntercepter {
   }
 
   setMaxRequests(maxRequests) {
-    if (maxRequests > 70) {
-      maxRequests = 70;
+    const numeric = Number(maxRequests);
+    if (!Number.isFinite(numeric)) {
+      return;
     }
-    this.maxRequests = maxRequests;
+    this.maxRequests = Math.max(0, Math.min(MAX_REQUESTS_CAP, Math.floor(numeric)));
+    this.cleanRequests();
   }
 
   /**
@@ -697,7 +748,8 @@ class GleapNetworkIntercepter {
    * A custom api url (Gleap.setApiUrl): the SDK's own calls through it are left out like api.gleap.io.
    */
   setSdkApiUrl(apiUrl) {
-    this.sdkApiUrlEntry = apiUrlBlacklistEntry(apiUrl);
+    // Resolved, because the logged urls are: "/api" on its own would match the app's requests too.
+    this.sdkApiUrlEntry = apiUrlBlacklistEntry(typeof apiUrl === 'string' && apiUrl.trim() ? resolveUrl(apiUrl.trim()) : null);
   }
 
   getBlacklist() {
@@ -799,6 +851,7 @@ class GleapNetworkIntercepter {
   }
 
   stop() {
+    this.openReads.forEach((cutOff) => cutOff());
     if (!this.initialized) {
       return;
     }
@@ -892,7 +945,7 @@ class GleapNetworkIntercepter {
       if (init && init.body !== undefined && init.body !== null) {
         body = describeRequestBody(init.body, contentType);
       } else if (isRequestObject) {
-        body = describeRequestObjectBody(input, method, contentType);
+        body = describeRequestObjectBody(input, { method, contentType, openReads: this.openReads });
       }
     } catch (exp) {
       body = { text: BODY_NOT_CAPTURED };
@@ -943,7 +996,11 @@ class GleapNetworkIntercepter {
       // Read a clone, never the app's response, and at most ~150 KB of it.
       const clone = response.clone();
       if (clone.body && typeof clone.body.getReader === 'function') {
-        readStreamHead(clone.body, contentType, kind === 'unknown').then(setText, () => setText(BODY_NOT_CAPTURED));
+        readStreamHead(clone.body, {
+          contentType,
+          requireUtf8: kind === 'unknown',
+          openReads: this.openReads,
+        }).then(setText, () => setText(BODY_NOT_CAPTURED));
         return;
       }
 

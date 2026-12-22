@@ -16,6 +16,9 @@ export default class GleapAdminManager {
   adminHelper = null;
   status = 'navigate';
   initialized = false;
+  started = false;
+  messageListener = null;
+  pageListenerInterval = null;
   // Dashboard origin that opened the admin session (set from the validated `load` message).
   adminOrigin = null;
 
@@ -44,10 +47,20 @@ export default class GleapAdminManager {
   }
 
   startPageListener() {
+    if (this.pageListenerInterval) {
+      return;
+    }
     const self = this;
-    setInterval(function () {
+    this.pageListenerInterval = setInterval(function () {
       self.logCurrentPage();
     }, 1000);
+  }
+
+  stopPageListener() {
+    if (this.pageListenerInterval) {
+      clearInterval(this.pageListenerInterval);
+      this.pageListenerInterval = null;
+    }
   }
 
   initAdminHelper() {
@@ -80,6 +93,7 @@ export default class GleapAdminManager {
     self.injectFrame();
     self.injectCollapseUI();
     self.setFrameHeight('loading');
+    self.startPageListener();
   }
 
   setFrameHeight(state) {
@@ -97,7 +111,7 @@ export default class GleapAdminManager {
   }
 
   start() {
-    if (typeof window === 'undefined') {
+    if (typeof window === 'undefined' || this.started) {
       return;
     }
 
@@ -105,10 +119,11 @@ export default class GleapAdminManager {
       return;
     }
 
+    this.started = true;
     var self = this;
 
     // Add window message listener.
-    window.addEventListener('message', (event) => {
+    this.messageListener = (event) => {
       if (!isGleapAdminOrigin(event.origin)) {
         return;
       }
@@ -230,13 +245,42 @@ export default class GleapAdminManager {
           }
         }
       } catch (exp) {}
-    });
+    };
+    window.addEventListener('message', this.messageListener);
 
     this.sendMessage({
       name: 'init',
     });
+  }
 
-    this.startPageListener();
+  destroy() {
+    this.stopPageListener();
+    if (this.messageListener && typeof window !== 'undefined') {
+      window.removeEventListener('message', this.messageListener);
+      this.messageListener = null;
+    }
+    if (this.adminHelper && typeof this.adminHelper.stopPicker === 'function') {
+      try {
+        this.adminHelper.stopPicker();
+      } catch (e) {}
+    }
+    if (this.gleapFrameContainer) {
+      this.gleapFrameContainer.remove();
+      this.gleapFrameContainer = null;
+    }
+    if (this.gleapCollapseUI) {
+      this.gleapCollapseUI.remove();
+      this.gleapCollapseUI = null;
+    }
+    this.gleapFrame = null;
+    this.injectedFrame = false;
+    this.injectedCollapseUI = false;
+    this.adminHelper = null;
+    this.configData = null;
+    this.adminOrigin = null;
+    this.initialized = false;
+    this.started = false;
+    this.lastUrl = undefined;
   }
 
   sendMessage(data) {

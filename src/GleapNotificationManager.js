@@ -681,6 +681,14 @@ export default class GleapNotificationManager {
     }
   }
 
+  /** Takes the cards and their container off the page. The next initialize shows the kept ones again. */
+  destroy() {
+    this.clearAllNotifications(true);
+    this.notificationContainer?.remove();
+    this.notificationContainer = null;
+    this.updateStackLayout();
+  }
+
   updateContainerStyle() {
     if (!this.notificationContainer) {
       return;

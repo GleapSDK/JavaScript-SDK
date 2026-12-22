@@ -1,7 +1,9 @@
-import { GleapConsoleLogManager, GleapFrameManager, handleGleapLink } from './Gleap';
-import { getDOMElementDescription } from './GleapHelper';
+import { GleapConsoleLogManager, GleapFrameManager, GleapReplayRecorder, handleGleapLink } from './Gleap';
+import { describeClickedElement } from './GleapClickDescription';
 
 export default class GleapClickListener {
+  clickListener = null;
+
   static instance;
   static getInstance() {
     if (!this.instance) {
@@ -11,7 +13,11 @@ export default class GleapClickListener {
   }
 
   start() {
-    document.addEventListener('click', (e) => {
+    if (this.clickListener || typeof document === 'undefined') {
+      return;
+    }
+
+    this.clickListener = (e) => {
       if (!e.target) {
         return;
       }
@@ -32,9 +38,21 @@ export default class GleapClickListener {
       if (!frameManager.isOpened() || captureHidden) {
         const ownCaptureUi = e.target.closest ? e.target.closest('.gleap-capture-root') : null;
         if (!ownCaptureUi) {
-          GleapConsoleLogManager.getInstance().addLog(getDOMElementDescription(e.target), 'CLICK');
+          GleapConsoleLogManager.getInstance().addLog(
+            describeClickedElement(e.target, GleapReplayRecorder.getInstance().customOptions),
+            'CLICK'
+          );
         }
       }
-    });
+    };
+
+    document.addEventListener('click', this.clickListener);
+  }
+
+  stop() {
+    if (this.clickListener && typeof document !== 'undefined') {
+      document.removeEventListener('click', this.clickListener);
+      this.clickListener = null;
+    }
   }
 }

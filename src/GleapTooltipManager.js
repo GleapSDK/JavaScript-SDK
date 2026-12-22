@@ -3,6 +3,7 @@ import { GleapSession } from './Gleap';
 import { loadIcon } from './UI';
 import { checkPageFilter, checkPageRules } from './GleapPageFilter';
 import { matchesSelectorSafe, querySelectorAllSafe } from './GleapSafeSelector';
+import { safeCssColor, sanitizeRichHtml } from './GleapHtmlSanitizer';
 
 export default class GleapTooltipManager {
   tooltips = [];
@@ -12,6 +13,7 @@ export default class GleapTooltipManager {
   elementToTooltipMap = new WeakMap();
   anchorToElementMap = new WeakMap();
   livePopups = new WeakSet();
+  linkedElementsCount = 0;
   nextId = 0;
 
   // GleapTooltipManager singleton
@@ -19,9 +21,18 @@ export default class GleapTooltipManager {
   static getInstance() {
     if (!this.instance) {
       this.instance = new GleapTooltipManager();
-      this.instance.start();
     }
     return this.instance;
+  }
+
+  // Copies of a tooltip popup brought back with a cached page snapshot: not ours anymore.
+  removeStalePopups(node) {
+    const popups = node.classList.contains('gleap-tooltip') ? [node] : node.querySelectorAll('.gleap-tooltip');
+    popups.forEach((popup) => {
+      if (!this.livePopups.has(popup)) {
+        popup.remove();
+      }
+    });
   }
 
   // Recursive function to process each node and its children
@@ -32,11 +43,8 @@ export default class GleapTooltipManager {
         return;
       }
 
-      // Copy of a tooltip popup brought back with a cached page snapshot: not ours anymore.
       if (node.classList.contains('gleap-tooltip')) {
-        if (!this.livePopups.has(node)) {
-          node.remove();
-        }
+        this.removeStalePopups(node);
         return;
       }
 
@@ -66,7 +74,7 @@ export default class GleapTooltipManager {
   start() {
     const self = this;
 
-    if (typeof window === 'undefined' || this.started) {
+    if (typeof window === 'undefined' || this.started || !this.tooltips || this.tooltips.length === 0) {
       return;
     }
     this.started = true;
@@ -101,6 +109,9 @@ export default class GleapTooltipManager {
         mutations.forEach((mutation) => {
           // Check for attribute changes that might affect hotspot positioning
           if (mutation.type === 'attributes') {
+            if (self.linkedElementsCount === 0) {
+              return;
+            }
             const target = mutation.target;
             if (target.nodeType === Node.ELEMENT_NODE) {
               // Check if the changed element has tooltip hotspots or is a parent of tooltip elements
@@ -115,17 +126,24 @@ export default class GleapTooltipManager {
 
           // Check for added nodes
           mutation.addedNodes.forEach((node) => {
-            if (node.nodeType === Node.ELEMENT_NODE) {
+            if (node.nodeType !== Node.ELEMENT_NODE) {
+              return;
+            }
+            if (self.filteredTooltips.length > 0) {
               self.processNodeInsertion(node);
+            } else {
+              self.removeStalePopups(node);
             }
           });
 
           // Check for removed nodes (a node that was only moved is still connected).
-          mutation.removedNodes.forEach((node) => {
-            if (node.nodeType === Node.ELEMENT_NODE && !node.isConnected) {
-              self.processNodeRemoval(node);
-            }
-          });
+          if (self.linkedElementsCount > 0) {
+            mutation.removedNodes.forEach((node) => {
+              if (node.nodeType === Node.ELEMENT_NODE && !node.isConnected) {
+                self.processNodeRemoval(node);
+              }
+            });
+          }
         });
       });
 
@@ -218,6 +236,7 @@ export default class GleapTooltipManager {
       }
       this.restoreHost(link.positionedHost);
       this.elementToFloatingUIMap.delete(element);
+      this.linkedElementsCount = Math.max(0, this.linkedElementsCount - 1);
     }
 
     // Hotspot anchors copied along with the element (e.g. from a cached page snapshot).
@@ -240,6 +259,9 @@ export default class GleapTooltipManager {
   }
 
   updateHotspotPositions() {
+    if (this.linkedElementsCount === 0) {
+      return;
+    }
     const elements = document.querySelectorAll(`[data-gleap-tooltip-mode='hotspot']`);
     elements.forEach((element) => {
       const tooltip = this.elementToTooltipMap.get(element);
@@ -254,7 +276,7 @@ export default class GleapTooltipManager {
     const tooltip = document.createElement('div');
     tooltip.className = 'gleap-tooltip';
     tooltip.innerHTML = `<div class="gleap-tooltip-inner">
-            ${tooltipText}
+            ${sanitizeRichHtml(tooltipText)}
             <div class="gleap-tooltip-arrow">
                 <svg width="116" height="56" viewBox="0 0 116 56" fill="none" xmlns="http://www.w3.org/2000/svg">
                     <path d="M57.75 0.74998L115.5 0.680177L66.8726 49.3076C61.7958 54.3844 53.5646 54.3844 48.4878 49.3076L4.05618e-05 0.819784L57.75 0.74998Z" fill="white"/>
@@ -420,11 +442,16 @@ export default class GleapTooltipManager {
       hotspot.classList.add('gleap-tooltip-hotspot');
       hotspot.setAttribute('data-gleap-tooltip-hotspot', nextId);
 
-      hotspot.innerHTML = `${loadIcon(tooltip.icon, tooltip.color)}${
-        tooltip.animated
-          ? `<div style="background-color: ${tooltip.color}" class="gleap-tooltip-hotspot-animation"></div>`
-          : ''
-      }`;
+      const safeColor = safeCssColor(tooltip.color, '');
+      hotspot.innerHTML = loadIcon(tooltip.icon, safeColor);
+      if (tooltip.animated) {
+        const animEl = document.createElement('div');
+        animEl.className = 'gleap-tooltip-hotspot-animation';
+        if (safeColor) {
+          animEl.style.backgroundColor = safeColor;
+        }
+        hotspot.appendChild(animEl);
+      }
       hotspotContainer.appendChild(hotspot);
 
       tooltipElem = hotspot;
@@ -442,6 +469,7 @@ export default class GleapTooltipManager {
       positionedHost,
       data: tooltip,
     });
+    this.linkedElementsCount += 1;
 
     if (hotspotContainer) {
       // Update hotspot position.
@@ -501,6 +529,7 @@ export default class GleapTooltipManager {
     this.elementToTooltipMap = new WeakMap();
     this.anchorToElementMap = new WeakMap();
     this.livePopups = new WeakSet();
+    this.linkedElementsCount = 0;
     this.tooltips = [];
     this.filteredTooltips = [];
     this.lastUrl = null;
@@ -668,6 +697,9 @@ export default class GleapTooltipManager {
   updateFilteredTooltips = () => {
     this.lastUrl = window.location.href;
     this.filteredTooltips = this.getFilteredTooltips();
+    if (this.tooltips && this.tooltips.length > 0) {
+      this.start();
+    }
     this.checkForTooltips();
   };
 
@@ -716,9 +748,6 @@ export default class GleapTooltipManager {
 
   load = () => {
     const self = this;
-
-    // destroy() stops watching the page; make sure we watch it again.
-    this.start();
 
     const sessionInstance = GleapSession.getInstance();
 

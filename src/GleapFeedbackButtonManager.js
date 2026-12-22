@@ -8,6 +8,7 @@ import {
 } from './Gleap';
 import { loadIcon } from './UI';
 import { syncHolidayHat } from './GleapHolidayHat';
+import { escapeHtml, isSafeMediaUrl, sanitizeRichHtml } from './GleapHtmlSanitizer';
 
 // Set once the widget was open: only then is there a close arrow to animate away.
 const WAS_OPEN_CLASS = 'bb-feedback-button--was-open';
@@ -268,8 +269,8 @@ export default class GleapFeedbackButtonManager {
     const flowConfig = GleapConfigManager.getInstance().getFlowConfig();
 
     var buttonIcon = '';
-    if (flowConfig.buttonLogo) {
-      buttonIcon = `<img class="bb-logo-logo" src="${flowConfig.buttonLogo}" alt="Feedback Button" />`;
+    if (isSafeMediaUrl(flowConfig.buttonLogo)) {
+      buttonIcon = `<img class="bb-logo-logo" src="${escapeHtml(flowConfig.buttonLogo)}" alt="Feedback Button" />`;
     } else {
       buttonIcon = loadIcon('button', '#fff');
     }
@@ -305,7 +306,7 @@ export default class GleapFeedbackButtonManager {
         flowConfig.feedbackButtonPosition === GleapFeedbackButtonManager.FEEDBACK_BUTTON_CLASSIC_BOTTOM
           ? 'bb-feedback-button-classic--bottom'
           : ''
-      }">${flowConfig.widgetButtonText}</div>`;
+      }">${sanitizeRichHtml(flowConfig.widgetButtonText)}</div>`;
     } else {
       if (buttonIcon !== this.lastButtonIcon) {
         this.feedbackButton.innerHTML = `<div class="bb-feedback-button-icon">${buttonIcon}${loadIcon(

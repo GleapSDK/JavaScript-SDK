@@ -23,9 +23,9 @@ const calculateShadeColor = function (col, amt) {
 };
 
 export const calculateContrast = (hex) => {
-  var r = parseInt(hex.substr(1, 2), 16),
-    g = parseInt(hex.substr(3, 2), 16),
-    b = parseInt(hex.substr(5, 2), 16),
+  var r = parseInt(hex.slice(1, 3), 16),
+    g = parseInt(hex.slice(3, 5), 16),
+    b = parseInt(hex.slice(5, 7), 16),
     yiq = (r * 299 + g * 587 + b * 114) / 1000;
   return yiq >= 160 ? '#000000' : '#ffffff';
 };
@@ -3149,57 +3149,6 @@ export const injectStyledCSS = (
     }
 
     body.gleap-modal-open {
-      overflow: hidden;
-    }
-
-    /* Agent Popup styles */
-    .gleap-agent-popup-wrapper {
-      position: fixed;
-      top: 0;
-      left: 0;
-      width: 100%;
-      height: 100%;
-      z-index: ${zIndexBase + 40};
-      display: flex;
-      align-items: center;
-      justify-content: center;
-    }
-
-    .gleap-agent-popup-backdrop {
-      position: absolute;
-      top: 0;
-      left: 0;
-      width: 100%;
-      height: 100%;
-      background-color: rgba(0, 0, 0, 0.5);
-      z-index: ${zIndexBase + 41};
-    }
-
-    .gleap-agent-popup {
-      position: relative;
-      width: 95%;
-      max-width: 700px;
-      height: 85vh;
-      max-height: 800px;
-      z-index: ${zIndexBase + 100};
-      background-color: ${backgroundColor};
-      border-radius: ${containerRadius}px;
-      overflow: hidden;
-      box-shadow: 0 4px 20px rgba(0, 0, 0, 0.2);
-      animation-duration: 0.3s;
-      animation-fill-mode: both;
-      animation-name: gleapFadeInUp;
-    }
-
-    .gleap-agent-popup-frame {
-      width: 100%;
-      height: 100%;
-      border: none;
-      display: block;
-      outline: none;
-    }
-
-    body.gleap-agent-popup-open {
       overflow: hidden;
     }
 

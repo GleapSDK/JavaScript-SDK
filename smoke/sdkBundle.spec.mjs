@@ -11,9 +11,6 @@ const NONCE = 'smoke-nonce';
 const BROWSER_BUNDLE = `${ROOT}build/browser/index.js`;
 const ESM_BUNDLE = `${ROOT}build/esm/index.mjs`;
 
-// Declared in index.d.ts, but no Gleap method of that name exists. Remove a name once it does.
-const DECLARED_BUT_MISSING = ['setLiveSite'];
-
 const declaredFunctions = () => {
   const types = readFileSync(`${ROOT}index.d.ts`, 'utf8');
   const namespace = types.slice(types.indexOf('export namespace Gleap {'));
@@ -60,7 +57,7 @@ test('every function index.d.ts declares exists on window.Gleap', async ({ page 
   await servePage(page);
 
   const missing = await page.evaluate((names) => names.filter((name) => typeof window.Gleap[name] !== 'function'), declaredFunctions());
-  expect(missing).toEqual(DECLARED_BUT_MISSING);
+  expect(missing).toEqual([]);
 });
 
 test('initialize under a strict nonce CSP that allows the Gleap hosts, with them unreachable: no violation, no page error', async ({ page }) => {

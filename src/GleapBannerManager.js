@@ -1,7 +1,8 @@
 import Gleap, { GleapFrameManager, GleapSession, GleapStreamedEvent } from './Gleap';
 import { isOutboundActionBlocked } from './GleapCaptureSettings';
 import { bootstrapGleapFrame } from './GleapHelper';
-import { originMatchesUrl } from './GleapMessageSecurity';
+import { frameTargetOrigin, originMatchesUrl } from './GleapMessageSecurity';
+import { addPageListeners } from './GleapPageListeners';
 
 const clipsOverflow = (style) => {
   if (!style) {
@@ -57,7 +58,7 @@ export default class GleapBannerManager {
     // With about:blank bootstrapping (see injectBannerUI), event.origin is the parent's origin
     // — not the bannerUrl. We accept both: source-based match for the bootstrapped iframe,
     // origin-based match for the legacy / fallback case.
-    window.addEventListener('message', (event) => {
+    const onMessage = (event) => {
       const bannerFrame = this.bannerContainer
         ? this.bannerContainer.querySelector('.gleap-b-frame')
         : null;
@@ -131,7 +132,8 @@ export default class GleapBannerManager {
           Gleap.startChecklist(data.data?.checklistId, true, data.data?.sharedKey);
         }
       } catch (exp) {}
-    });
+    };
+    addPageListeners(window, { message: onMessage });
   }
 
   removeBannerUI() {
@@ -216,7 +218,7 @@ export default class GleapBannerManager {
             ...data,
             type: 'banner',
           }),
-          '*'
+          frameTargetOrigin(gleapBFrame, this.bannerUrl)
         );
       }
     } catch (e) {}

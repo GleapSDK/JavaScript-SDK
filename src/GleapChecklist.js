@@ -42,6 +42,8 @@ import ChecklistNetworkManager from './ChecklistNetworkManager';
 import Gleap, { GleapConfigManager, GleapSession, GleapTranslationManager, GleapEventManager } from './Gleap';
 import GleapThemeManager from './GleapThemeManager';
 import { isOutboundActionBlocked } from './GleapCaptureSettings';
+import { getGleapCSPNonce } from './GleapHelper';
+import { escapeHtml, isSafeMediaUrl, safeCssColor, sanitizeRichHtml } from './GleapHtmlSanitizer';
 
 export const registerGleapChecklist = () => {
   if (typeof customElements !== 'undefined' && typeof HTMLElement !== 'undefined' && typeof window !== 'undefined') {
@@ -531,10 +533,10 @@ export const registerGleapChecklist = () => {
                   )}" stroke-dashoffset="${computedOffset.toFixed(2)}"></circle>
                 </svg>
               </div>
-              <div class="floating-title">${titleText}</div>
+              <div class="floating-title">${sanitizeRichHtml(titleText)}</div>
               ${renderDoneState ? '' : `<span class="floating-icon">${icon}</span>`}
             </div>
-            <div class="floating-subtitle">${subtitleText}</div>
+            <div class="floating-subtitle">${sanitizeRichHtml(subtitleText)}</div>
           </div>
         `;
       }
@@ -544,19 +546,19 @@ export const registerGleapChecklist = () => {
         const subject = outbound.subject || this._translate('checklistDefaultTitle', 'Checklist');
         const message = outbound.message || '';
         let senderHtml = '';
-        if (outbound.sender?.profileImageUrl) {
+        if (isSafeMediaUrl(outbound.sender?.profileImageUrl)) {
           senderHtml = `
             <div part="sender" class="checklists-sender">
-              <img part="sender-image" src="${outbound.sender.profileImageUrl}" alt="${
+              <img part="sender-image" src="${escapeHtml(outbound.sender.profileImageUrl)}" alt="${escapeHtml(
                 outbound.sender.firstName || 'Sender'
-              }'s profile picture" style="object-fit: cover;" />
-              <span part="sender-name">${outbound.sender.firstName || ''}</span>
+              )}'s profile picture" style="object-fit: cover;" />
+              <span part="sender-name">${sanitizeRichHtml(outbound.sender.firstName || '')}</span>
             </div>`;
         }
         return `
           <div part="info" class="checklists-info">
-            ${subject ? `<div part="info-title" class="checklists-title">${subject}</div>` : ''}
-            ${message ? `<div part="info-description" class="checklists-description">${message}</div>` : ''}
+            ${subject ? `<div part="info-title" class="checklists-title">${sanitizeRichHtml(subject)}</div>` : ''}
+            ${message ? `<div part="info-description" class="checklists-description">${sanitizeRichHtml(message)}</div>` : ''}
             ${senderHtml}
           </div>`;
       }
@@ -581,20 +583,21 @@ export const registerGleapChecklist = () => {
           duration > 0 ? this._translateWithVars('aboutMinutes', { a: duration }, `About ${duration} min left`) : '';
         return `
           <div part="progress-labels" class="checklist-progress-labels">
-            <div part="progress-label-primary" class="checklist-progress-label">${progressLabel}</div>
+            <div part="progress-label-primary" class="checklist-progress-label">${sanitizeRichHtml(progressLabel)}</div>
             ${
               durationLabel
-                ? `<div part="progress-label-secondary" class="checklist-progress-label">${durationLabel}</div>`
+                ? `<div part="progress-label-secondary" class="checklist-progress-label">${sanitizeRichHtml(durationLabel)}</div>`
                 : ''
             }
           </div>
           <div part="progress-bar" class="checklist-progress-bar">
-            <div part="progress-bar-progress" class="checklist-progress-bar-progress" style="width: ${progress}%;"></div>
+            <div part="progress-bar-progress" class="checklist-progress-bar-progress" style="width: ${Math.max(0, Math.min(100, Number(progress) || 0))}%;"></div>
           </div>`;
       }
 
       renderTasks(steps = [], completedSteps = []) {
-        if (!steps || steps.length === 0) return `<p>${this._translate('noStepsDefined', 'No steps defined.')}</p>`;
+        if (!steps || steps.length === 0)
+          return `<p>${sanitizeRichHtml(this._translate('noStepsDefined', 'No steps defined.'))}</p>`;
         return steps
           .map((step, index) => {
             const isTaskDone = completedSteps.includes(step.id);
@@ -609,7 +612,7 @@ export const registerGleapChecklist = () => {
             const actionHtml =
               step.action && step.action !== 'none'
                 ? `<div part="task-action" class="checklist-task-body-action" data-action-index="${index}">
-                      <button type="button" class="action-button form-send-button">${actionButtonText}</button>
+                      <button type="button" class="action-button form-send-button">${sanitizeRichHtml(actionButtonText)}</button>
                    </div>`
                 : '';
             const markDoneLabel = this._translate('markAsDone', 'Mark as done');
@@ -617,7 +620,7 @@ export const registerGleapChecklist = () => {
               step.allowMarkDone && !isTaskDone
                 ? `<div part="task-mark-done" class="checklist-task-body-markdone" data-markdone-index="${index}">
                       ${this.getCheckIcon()}
-                      <div class="checklist-task-body-markdone-label">${markDoneLabel}</div>
+                      <div class="checklist-task-body-markdone-label">${sanitizeRichHtml(markDoneLabel)}</div>
                    </div>`
                 : '';
             const taskClasses = [
@@ -631,7 +634,7 @@ export const registerGleapChecklist = () => {
               <div part="task" class="${taskClasses}" data-task-index="${index}">
                 <div part="task-header" class="checklist-task-header" role="button" aria-expanded="${isActive}" aria-controls="task-body-${index}">
                   ${badge}
-                  <div part="task-header-title" class="checklist-task-header--title">${stepTitle}</div>
+                  <div part="task-header-title" class="checklist-task-header--title">${sanitizeRichHtml(stepTitle)}</div>
                   <span part="task-header-chevron" class="checklist-task-header--chevron">
                     <svg xmlns="http://www.w3.org/2000/svg" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
                       <polyline points="6 9 12 15 18 9"></polyline>
@@ -642,7 +645,7 @@ export const registerGleapChecklist = () => {
                   <div part="task-body-inner" class="checklist-task-body-inner">
                     ${
                       stepDescription
-                        ? `<div part="task-body-content" class="checklist-task-body-content">${stepDescription}</div>`
+                        ? `<div part="task-body-content" class="checklist-task-body-content">${sanitizeRichHtml(stepDescription)}</div>`
                         : ''
                     }
                     ${actionHtml}
@@ -675,8 +678,8 @@ export const registerGleapChecklist = () => {
                 <div part="success-icon" class="checklists-success-icon">
                   <span part="success-icon-circle" class="checklists-success-icon--circle">${this.getCheckIcon()}</span>
                 </div>
-                <div part="success-title" class="checklists-title">${successTitle}</div>
-                <div part="success-description" class="checklists-description">${successMessage}</div>
+                <div part="success-title" class="checklists-title">${sanitizeRichHtml(successTitle)}</div>
+                <div part="success-description" class="checklists-description">${sanitizeRichHtml(successMessage)}</div>
               </div>`;
           }
           if (this.activeStep !== -1) this.activeStep = -1;
@@ -694,11 +697,13 @@ export const registerGleapChecklist = () => {
         }
 
         const flowConfig = GleapConfigManager.getInstance().getFlowConfig();
-        const primaryColor = flowConfig.color ? flowConfig.color : '#485BFF';
+        const primaryColor = safeCssColor(flowConfig?.color, '#485BFF');
         GleapThemeManager.getInstance().applyToChecklist(this);
 
+        const cspNonce = getGleapCSPNonce();
+        const styleNonceAttr = cspNonce ? ` nonce="${escapeHtml(cspNonce)}"` : '';
         const styles = `
-          <style>
+          <style${styleNonceAttr}>
             :host {
               display: block;
               --color-bg: #ffffff;

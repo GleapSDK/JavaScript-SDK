@@ -183,14 +183,90 @@ describe('sanitizeNetworkLogs bodies', () => {
 });
 
 describe('sanitizeNetworkLogs urls and entries', () => {
-  test('removes query params named like a prop and keeps the rest of the url', () => {
+  test('removes query params named like a prop, masks default sensitive params, and keeps the rest of the url', () => {
     const log = entry({ url: 'https://app.example.com/cb?Token=abc&state=x%20y#section' });
+    const plain = entry({ url: 'https://app.example.com/cb?page=2&state=x%20y#section' });
 
     expect(sanitizeOne(log, ['token']).url).toBe('https://app.example.com/cb?state=x%20y#section');
     expect(sanitizeOne(entry({ url: 'https://app.example.com/cb?token=abc' }), ['token']).url).toBe(
       'https://app.example.com/cb'
     );
-    expect(sanitizeOne(log, ['other']).url).toBe(log.url);
+    expect(sanitizeOne(log, ['other']).url).toBe('https://app.example.com/cb?Token=[REDACTED]&state=x%20y#section');
+    expect(sanitizeOne(plain, ['other']).url).toBe(plain.url);
+  });
+
+  test.each([
+    ['https://user:pass@a.com/x', 'https://***@a.com/x'],
+    ['https://a.com/x?token=abc&tab=1', 'https://a.com/x?token=[REDACTED]&tab=1'],
+    ['https://a.com/x?TOKEN=abc&tab=1', 'https://a.com/x?TOKEN=[REDACTED]&tab=1'],
+    ['https://a.com/x?user%5Bpassword%5D=abc&user[name]=x', 'https://a.com/x?user%5Bpassword%5D=[REDACTED]&user[name]=x'],
+    ['https://a.com/cb#access_token=abc&state=1', 'https://a.com/cb#access_token=[REDACTED]&state=1'],
+    ['https://a.com/#/route?token=abc&x=1', 'https://a.com/#/route?token=[REDACTED]&x=1'],
+    ['/api/me?api_key=abc', '/api/me?api_key=[REDACTED]'],
+    ['https://a.com/p@2x.png?q=x#section', 'https://a.com/p@2x.png?q=x#section'],
+    ['https://a.com/x?token=', 'https://a.com/x?token='],
+    ['https://a.com/x?mytoken=abc', 'https://a.com/x?mytoken=abc'],
+  ])('masks the credentials in %s whatever the settings say', (url, expected) => {
+    expect(sanitizeOne(entry({ url }), []).url).toBe(expected);
+    expect(sanitizeOne(entry({ url: expected }), []).url).toBe(expected);
+  });
+
+  test('masks every header that carries a credential', () => {
+    const headers = {
+      Authorization: 'Bearer a',
+      'Proxy-Authorization': 'Basic b',
+      Cookie: 'c=1',
+      'Set-Cookie': 'd=2',
+      'X-Api-Key': 'k1',
+      'Api-Key': 'k2',
+      'X-Auth-Token': 't1',
+      'X-Access-Token': 't2',
+      'X-Csrf-Token': 't3',
+      'X-Xsrf-Token': 't4',
+      'X-Session-Token': 't5',
+      'X-Amz-Security-Token': 't6',
+      'Api-Token': 't7',
+      'Gleap-Hash': 'h1',
+      'Gleap-Grant': 'g1',
+      'X-File-Session': 'f1',
+      Accept: 'application/json',
+    };
+    const result = sanitizeOne(entry({ request: { headers, payload: '' } }), []).request.headers;
+    expect(result.Accept).toBe('application/json');
+    for (const key of Object.keys(headers)) {
+      if (key !== 'Accept') {
+        expect(result[key]).toBe(REDACTED_VALUE);
+      }
+    }
+  });
+
+  test('matches blacklist entries whatever their case', () => {
+    const logs = [
+      entry({ url: 'https://TRACKING.example.com/collect' }),
+      entry({ url: 'https://app.example.com/api/orders' }),
+    ];
+
+    expect(sanitizeNetworkLogs(logs, { blacklist: ['Tracking.Example.COM'] }).map((log) => log.url)).toEqual([
+      'https://app.example.com/api/orders',
+    ]);
+  });
+
+  test('masks an ignored object or array in a body that was cut off inside it', () => {
+    const marker = '\n… [truncated, 200000 bytes]';
+    const truncatedObj = '{"ok":1,"credentials":{"secret":"abc","pin":123' + marker;
+    const truncatedArr = '{"ok":1,"tokens":["t1","t2"' + marker;
+
+    expect(
+      sanitizeOne(entry({ response: { status: 200, statusText: 'OK', headers: {}, responseText: truncatedObj } }), [
+        'credentials',
+      ]).response.responseText
+    ).toBe('{"ok":1,"credentials":"[REDACTED]"' + marker);
+
+    expect(
+      sanitizeOne(entry({ response: { status: 200, statusText: 'OK', headers: {}, responseText: truncatedArr } }), [
+        'tokens',
+      ]).response.responseText
+    ).toBe('{"ok":1,"tokens":"[REDACTED]"' + marker);
   });
 
   test('keeps failed entries and never mutates its input', () => {
@@ -259,7 +335,9 @@ describe('custom api url (Gleap.setApiUrl)', () => {
     };
 
     expect(intercepter.getRequests().map((log) => log.url)).toEqual(['https://app.example.com/api/login']);
-    expect(intercepter.createRequest('POST', 'https://app.example.com/gleap-api/v3/shared/capture-requests/1/logs')).toBeNull();
+    expect(
+      intercepter.createRequest('POST', 'https://app.example.com/gleap-api/v3/shared/capture-requests/1/logs')
+    ).toBeNull();
   });
 
   test('anything but an http(s) url adds no blacklist entry', () => {

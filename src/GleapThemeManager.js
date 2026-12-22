@@ -60,9 +60,9 @@ export const parseColor = (color) => {
   match = value.match(/^#([0-9a-f]{6})([0-9a-f]{2})?$/);
   if (match) {
     return {
-      r: parseInt(match[1].substr(0, 2), 16),
-      g: parseInt(match[1].substr(2, 2), 16),
-      b: parseInt(match[1].substr(4, 2), 16),
+      r: parseInt(match[1].slice(0, 2), 16),
+      g: parseInt(match[1].slice(2, 4), 16),
+      b: parseInt(match[1].slice(4, 6), 16),
       a: match[2] ? parseInt(match[2], 16) / 255 : 1,
     };
   }

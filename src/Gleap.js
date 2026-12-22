@@ -31,6 +31,7 @@ import GleapModalManager from './GleapModalManager';
 import GleapNetworkIntercepter from './GleapNetworkIntercepter';
 import GleapNotificationManager from './GleapNotificationManager';
 import { checkPageRules } from './GleapPageFilter';
+import { attachPageListeners, detachPageListeners } from './GleapPageListeners';
 import GleapPreFillManager from './GleapPreFillManager';
 import GleapProductTours from './GleapProductTours';
 import GleapReplayRecorder from './GleapReplayRecorder';
@@ -41,26 +42,15 @@ import GleapStreamedEvent from './GleapStreamedEvent';
 import GleapTabCommunication from './GleapTabCommunication';
 import GleapTagManager from './GleapTagManager';
 import GleapThemeManager from './GleapThemeManager';
+import GleapTooltipManager from './GleapTooltipManager';
 import GleapTranslationManager from './GleapTranslationManager';
 import { injectStyledCSS } from './UI';
 import { normalizeSurveyOptions } from './GleapSurveyOptions';
 import { checkForHighlightParam, HIGHLIGHT_PARAM } from './GleapHighlight';
 import { isTourStartPage } from './GleapTourStartPage';
+import { keepWebGLCanvasesReadable } from './GleapWebGLCapture';
 
-if (
-  typeof window !== 'undefined' &&
-  typeof HTMLCanvasElement !== 'undefined' &&
-  HTMLCanvasElement.prototype &&
-  HTMLCanvasElement.prototype.__originalGetContext === undefined
-) {
-  HTMLCanvasElement.prototype.__originalGetContext = HTMLCanvasElement.prototype.getContext;
-  HTMLCanvasElement.prototype.getContext = function (type, options) {
-    return this.__originalGetContext(type, {
-      ...options,
-      preserveDrawingBuffer: true,
-    });
-  };
-}
+keepWebGLCanvasesReadable();
 
 if (typeof customElements !== 'undefined' && typeof HTMLElement !== 'undefined' && typeof window !== 'undefined') {
   registerGleapChecklist();
@@ -105,6 +95,7 @@ class Gleap {
   constructor() {
     if (typeof window !== 'undefined') {
       // Make sure all instances are ready.
+      attachPageListeners();
       GleapMetaDataManager.getInstance();
       GleapConsoleLogManager.getInstance().start();
       GleapClickListener.getInstance().start();
@@ -174,6 +165,11 @@ class Gleap {
   static setOfflineMode(offlineMode) {
     const instance = this.getInstance();
     instance.offlineMode = offlineMode;
+  }
+
+  /** @deprecated Use setOfflineMode: false marks a site Gleap cannot reach, like setOfflineMode(true). */
+  static setLiveSite(isLiveSite) {
+    this.setOfflineMode(!isLiveSite);
   }
 
   /**
@@ -397,19 +393,36 @@ class Gleap {
    * @returns
    */
   static destroy() {
-    try {
-      GleapCaptureManager.getInstance().destroy();
-    } catch (exp) {}
-    GleapReplayRecorder.getInstance().stop();
-    GleapNetworkIntercepter.getInstance().destroy();
-    GleapStreamedEvent.getInstance().stop();
-    GleapFrameManager.getInstance().destroy();
-    GleapFeedbackButtonManager.getInstance().destroy();
-    GleapNotificationManager.getInstance().clearAllNotifications(true);
-    GleapTabCommunication.getInstance().stop();
-    GleapAiChatbarManager.getInstance().destroy();
-    GleapSession.getInstance().clearSession(0, false);
-    GleapBannerManager.getInstance().removeBannerUI();
+    const steps = [
+      () => GleapCaptureManager.getInstance().destroy(),
+      () => GleapReplayRecorder.getInstance().stop(),
+      () => GleapNetworkIntercepter.getInstance().destroy(),
+      () => GleapConsoleLogManager.getInstance().destroy(),
+      () => GleapClickListener.getInstance().stop(),
+      () => GleapAdminManager.getInstance().destroy(),
+      () => GleapShortcutListener.getInstance().stop(),
+      () => GleapTooltipManager.instance?.destroy(),
+      () => GleapProductTours.getInstance().stop(),
+      () => GleapThemeManager.getInstance().stopWatching(),
+      () => GleapStreamedEvent.getInstance().stop(),
+      () => GleapFrameManager.getInstance().destroy(),
+      () => GleapFeedbackButtonManager.getInstance().destroy(),
+      () => GleapNotificationManager.getInstance().destroy(),
+      () => GleapTabCommunication.getInstance().stop(),
+      () => GleapAiChatbarManager.getInstance().destroy(),
+      () => GleapBannerManager.getInstance().removeBannerUI(),
+      () => GleapModalManager.getInstance().hideModal(),
+      () => GleapSession.getInstance().destroy(),
+      () => GleapMetaDataManager.getInstance().resetSessionStart(),
+      detachPageListeners,
+    ];
+    steps.forEach((step) => {
+      try {
+        step();
+      } catch (exp) {
+        // One part that fails must not keep the others on the page.
+      }
+    });
 
     // Reset the initialized flag and clear the instance
     this.instance = null;
@@ -730,15 +743,11 @@ class Gleap {
   }
 
   /**
-   * Enable or disable shortcuts
+   * Enable or disable shortcuts. Wins over the dashboard setting.
    * @param {boolean} enabled
    */
   static enableShortcuts(enabled) {
-    if (enabled) {
-      GleapShortcutListener.getInstance().start();
-    } else {
-      GleapShortcutListener.getInstance().stop();
-    }
+    GleapShortcutListener.getInstance().setEnabledByPage(enabled);
   }
 
   /**
