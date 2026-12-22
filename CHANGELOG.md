@@ -1,5 +1,13 @@
 # Changelog
 
+## 20.0.1
+
+### Breaking changes
+- None.
+
+### Changed
+- Version only, together with the other Gleap SDKs. No code changes.
+
 ## 20.0.0
 
 All Gleap SDKs move to 20.0.0 together. Updating from 19.x needs no code changes.
