@@ -10,6 +10,7 @@
 
 ### Fixed
 - TypeScript projects without `skipLibCheck` no longer get errors from `@types/css-font-loading-module`. ([#296](https://github.com/GleapSDK/JavaScript-SDK/pull/296))
+- TypeScript projects with `moduleResolution` `node16` or `nodenext` can use `import Gleap from 'gleap'` in ES modules. Before, TypeScript said that `initialize` does not exist. If you added a `@ts-expect-error` for it, remove it. ([#298](https://github.com/GleapSDK/JavaScript-SDK/pull/298))
 
 ## 20.0.1
 
