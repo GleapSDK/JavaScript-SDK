@@ -20,14 +20,22 @@ for (const [file, budget] of Object.entries(BUDGETS_KB)) {
   });
 }
 
-// webpack bundles any package it can resolve, also one that is only in node_modules as another package's dependency.
-test('src imports only the runtime dependencies package.json declares', () => {
-  const declared = Object.keys(JSON.parse(readFileSync(`${ROOT}package.json`, 'utf8')).dependencies);
+// The packages whose code is inside the bundles. webpack bundles any package it can resolve, also a build tool or one that
+// is only in node_modules as another package's dependency, so the list is fixed here.
+const BUNDLED_PACKAGES = ['@floating-ui/dom', '@rrweb/packer', '@rrweb/record', 'modern-screenshot'];
+
+test('src imports only the packages meant for the bundle', () => {
   const sources = readdirSync(`${ROOT}src`, { recursive: true }).filter((path) => /\.m?js$/.test(path) && !/\.test\.m?js$/.test(path));
   const imported = sources.flatMap((path) =>
     [...readFileSync(`${ROOT}src/${path}`, 'utf8').matchAll(/^\s*(?:import|export)\b[^'"]*?from\s+['"]([^'"./][^'"]*)['"]/gm)].map(([, specifier]) =>
       specifier.startsWith('@') ? specifier.split('/').slice(0, 2).join('/') : specifier.split('/')[0]
     )
   );
-  expect([...new Set(imported)].filter((name) => !declared.includes(name)).sort()).toEqual([]);
+  expect([...new Set(imported)].sort()).toEqual(BUNDLED_PACKAGES);
+});
+
+test('installing the npm package installs no other package', () => {
+  const { dependencies = {}, devDependencies } = JSON.parse(readFileSync(`${ROOT}package.json`, 'utf8'));
+  expect(Object.keys(dependencies)).toEqual([]);
+  expect(BUNDLED_PACKAGES.filter((name) => !(name in devDependencies))).toEqual([]);
 });
