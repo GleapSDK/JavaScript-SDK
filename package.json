@@ -69,6 +69,6 @@
     "webpack": "^5.90.3",
     "webpack-cli": "^5.1.4",
     "webpack-dev-server": "^5.0.2",
-    "wrangler": "^3.0.0"
+    "wrangler": "^4.177.0"
   }
 }
