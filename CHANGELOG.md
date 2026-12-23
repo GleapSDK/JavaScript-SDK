@@ -1,5 +1,16 @@
 # Changelog
 
+## Unreleased
+
+### Breaking changes
+- Installing `gleap` from npm no longer installs `@floating-ui/dom`, `@rrweb/packer`, `@rrweb/record` and `modern-screenshot`. If your own code imports one of them, add it to your `package.json`. ([#296](https://github.com/GleapSDK/JavaScript-SDK/pull/296))
+
+### Changed
+- Installing `gleap` from npm installs no other packages. The bundle already contains what it needs, so `node_modules` is about 16 MB smaller. ([#296](https://github.com/GleapSDK/JavaScript-SDK/pull/296))
+
+### Fixed
+- TypeScript projects without `skipLibCheck` no longer get errors from `@types/css-font-loading-module`. ([#296](https://github.com/GleapSDK/JavaScript-SDK/pull/296))
+
 ## 20.0.1
 
 ### Breaking changes
