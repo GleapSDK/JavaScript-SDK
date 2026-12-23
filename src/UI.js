@@ -1,5 +1,6 @@
 import GleapFeedbackButtonManager from './GleapFeedbackButtonManager';
 import { applyGleapCSPNonce } from './GleapHelper';
+import { HOLIDAY_HAT_STYLES } from './GleapHolidayHat';
 import { WIDGET_FULL_SCREEN_MEDIA } from './GleapWidgetFullScreen';
 import { notificationButtonStyles } from './GleapNotificationButtonStyles';
 import { notificationCardStyles } from './GleapNotificationCardStyles';
@@ -1658,7 +1659,8 @@ export const injectStyledCSS = (
     }
 
     /* The unread badge sits in a bite cut out of the launcher, so the page shows between the two.
-       The shadow moves to the button, where the bite does not cut it. */
+       The shadow moves to the button, where the bite does not cut it. A mask would also cut off
+       what stands out of the round button, like the holiday hat: the path reaches past its edge. */
     .bb-feedback-button.bb-feedback-button--has-badge {
       border-radius: 48px;
       box-shadow: 0px 1px 3px rgba(0, 0, 0, 0.15), 0px 0px 20px rgba(0, 0, 0, 0.1);
@@ -1666,9 +1668,9 @@ export const injectStyledCSS = (
 
     .bb-feedback-button.bb-feedback-button--has-badge .bb-feedback-button-icon {
       box-shadow: none;
-      -webkit-mask-image: radial-gradient(circle at 49px 8px, transparent 10px, #000 10.5px);
-      mask-image: radial-gradient(circle at 49px 8px, transparent 10px, #000 10.5px);
+      clip-path: path(evenodd, 'M-48 -48H96V96H-48ZM38.75 8a10.25 10.25 0 1 0 20.5 0a10.25 10.25 0 1 0 -20.5 0Z');
     }
+    ${HOLIDAY_HAT_STYLES}
     
     .bb-feedback-button-icon {
       width: 48px;
