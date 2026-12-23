@@ -2,6 +2,18 @@ const SVG_NAMESPACE = 'http://www.w3.org/2000/svg';
 const HAT_CLASS = 'gleap-holiday-hat';
 const ROUND_BUTTON_SELECTOR = '.bb-feedback-button-icon';
 
+/** Where the hat sits: on the top right, tipped to the left while the unread badge takes that corner. */
+export const HOLIDAY_HAT_STYLES = `
+    .${HAT_CLASS} {
+      left: 9px;
+      transform: rotate(16deg);
+    }
+
+    .bb-feedback-button--has-badge .${HAT_CLASS} {
+      left: -4px;
+      transform: rotate(-16deg) scaleX(-1);
+    }`;
+
 // The launcher positions without a round button to wear the hat, with the strings the Server stores.
 const HATLESS_POSITIONS = Object.freeze({
   CLASSIC: 'BUTTON_CLASSIC',
@@ -37,7 +49,7 @@ export function shouldShowHolidayHat(flowConfig) {
 }
 
 /**
- * Builds the hat, placed on the top right of the 48 px round button.
+ * Builds the hat for the 48 px round button. HOLIDAY_HAT_STYLES places it on the left or right.
  * @returns {SVGElement}
  */
 function createHat() {
@@ -49,8 +61,6 @@ function createHat() {
   hat.setAttribute('height', '32');
   hat.style.position = 'absolute';
   hat.style.top = '-18px';
-  hat.style.left = '9px';
-  hat.style.transform = 'rotate(16deg)';
   hat.style.pointerEvents = 'none';
   hat.style.filter = 'drop-shadow(0px 1px 2px rgba(0, 0, 0, 0.2))';
 
