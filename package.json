@@ -5,13 +5,17 @@
   "main": "build/cjs/index.js",
   "module": "build/esm/index.mjs",
   "exports": {
+    "types": {
+      "import": "./index.d.mts",
+      "default": "./index.d.ts"
+    },
     "import": "./build/esm/index.mjs",
-    "require": "./build/cjs/index.js",
-    "types": "./index.d.ts"
+    "require": "./build/cjs/index.js"
   },
   "types": "index.d.ts",
   "files": [
     "build/",
+    "index.d.mts",
     "index.d.ts"
   ],
   "scripts": {
