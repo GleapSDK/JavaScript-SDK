@@ -1,6 +1,6 @@
 # Gleap JavaScript SDK
 
-The `gleap` package customers embed in their websites and web apps: the launcher, the Messenger frame, banners, modals, tours, checklists, surveys, the AI chat bar, bug reports with screenshots, replays and network and console logs. Plain JavaScript (ES modules in `src/`, no TypeScript sources), Babel 7, webpack 5 with terser, npm, Node 24 in CI. Runtime dependencies: `@floating-ui/dom`, `@rrweb/record`, `@rrweb/packer`, `modern-screenshot`. The public types are hand-written in `index.d.ts`.
+The `gleap` package customers embed in their websites and web apps: the launcher, the Messenger frame, banners, modals, tours, checklists, surveys, the AI chat bar, bug reports with screenshots, replays and network and console logs. Plain JavaScript (ES modules in `src/`, no TypeScript sources), Babel 7, webpack 5 with terser, npm, Node 24 in CI. Packages inside the bundle: `@floating-ui/dom`, `@rrweb/record`, `@rrweb/packer`, `modern-screenshot`; they are `devDependencies`, so installing `gleap` from npm installs nothing else. The public types are hand-written in `index.d.ts`.
 
 Terms, as in the Server: a conversation is a ticket (`Bug` in the Server's model), the end user is a session, the project's key is the Project ID (formerly SDK key or API key).
 
