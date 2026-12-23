@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 20.0.2
 
 ### Breaking changes
 - Installing `gleap` from npm no longer installs `@floating-ui/dom`, `@rrweb/packer`, `@rrweb/record` and `modern-screenshot`. If your own code imports one of them, add it to your `package.json`. ([#296](https://github.com/GleapSDK/JavaScript-SDK/pull/296))
@@ -11,7 +11,7 @@
 ### Fixed
 - TypeScript projects without `skipLibCheck` no longer get errors from `@types/css-font-loading-module`. ([#296](https://github.com/GleapSDK/JavaScript-SDK/pull/296))
 - TypeScript projects with `moduleResolution` `node16` or `nodenext` can use `import Gleap from 'gleap'` in ES modules. Before, TypeScript said that `initialize` does not exist. If you added a `@ts-expect-error` for it, remove it. ([#298](https://github.com/GleapSDK/JavaScript-SDK/pull/298))
-- The Santa hat on the round launcher is no longer cut off while an unread count shows. It tips to the left then, so the count does not cover it.
+- The Santa hat on the round launcher is no longer cut off while an unread count shows. It tips to the left then, so the count does not cover it. ([#299](https://github.com/GleapSDK/JavaScript-SDK/pull/299))
 
 ## 20.0.1
 
