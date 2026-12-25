@@ -70,6 +70,6 @@ fi
 said check
 [[ -f "$work/check.json" ]] || exit 1
 # A point it looked at and let go is no finding, but it sometimes still marks it as an issue. The
-# verdict script would then request changes without saying which.
+# verdict script would then request changes without saying which. A security point stays an issue.
 jq -c 'if .verdict == "pass" and (.findings | length) == 0
-  then .checks |= map(if .result == "issue" then .result = "not_verified" else . end) else . end' "$work/check.json" > "$out"
+  then .checks |= map(if .result == "issue" and .category != "security" then .result = "not_verified" else . end) else . end' "$work/check.json" > "$out"
