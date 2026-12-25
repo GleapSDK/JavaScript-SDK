@@ -4,7 +4,8 @@
 # can approve or merge.
 #
 # Env: VERDICT_JSON, PR_NUMBER, REVIEWED_SHA, GH_REPO, GH_TOKEN.
-# Optional: AUTO_MERGE=on (merge a clean pass), HOLD_LABEL (default no-auto-merge),
+# Optional: SKIP_REVIEW=on (the PR carries SKIP_LABEL: no review ran, approve and merge it like a
+# clean pass), AUTO_MERGE=on (merge a clean pass), HOLD_LABEL (default no-auto-merge),
 # BOT_LOGINS (the reviewer's logins, space-separated), and Slack as slack-status.sh reads it:
 # SLACK_BOT_TOKEN with SLACK_CHANNEL, or SLACK_WEBHOOK_URL, which only hears about reviews that
 # need a person. The required-checks file names the checks a merge waits for.
@@ -30,6 +31,13 @@ status() {
 
 # counted <n> <word>: "1 finding", "3 findings".
 counted() { if [[ "$1" -eq 1 ]]; then echo "1 $2"; else echo "$1 $2s"; fi; }
+
+skip="${SKIP_REVIEW:-}"
+if [[ "$skip" == "on" ]]; then
+  VERDICT_JSON="$(jq -n --arg label "${SKIP_LABEL:-skip-review}" '{verdict: "pass", findings: [], not_verified: [],
+    outcome: "No review ran, because the pull request carries the `\($label)` label.",
+    checks: [{category: "logic", subject: "", result: "not_verified", note: ""}]}')"
+fi
 
 valid='type == "object"
   and (.verdict == "pass" or .verdict == "fail")
@@ -88,7 +96,7 @@ protected_patterns() {
 }
 
 note=""
-if [[ "$event" == "APPROVE" ]] \
+if [[ "$event" == "APPROVE" && "$skip" != "on" ]] \
   && ! jq -e 'any(.checks[]; .category == "logic" and .result == "ok")' <<< "$VERDICT_JSON" > /dev/null; then
   event=COMMENT
   note="The review did not check the logic of the change, so a person has to approve this PR."
@@ -139,12 +147,13 @@ fi
 # post <with inline comments: true|false>
 post() {
   jq -n --argjson v "$VERDICT_JSON" --arg event "$event" --arg sha "$REVIEWED_SHA" --arg note "$note" \
-    --arg merge_line "$merge_line" --argjson inline "$1" '
+    --arg merge_line "$merge_line" --arg skip "$skip" --argjson inline "$1" '
     def cell: gsub("[\r\n]+"; " ") | gsub("\\|"; "\\|");
     def titled: (.[0:1] | ascii_upcase) + (.[1:] | gsub("[-_]"; " "));
     {APPROVE: "✅ Claude review: approved",
      REQUEST_CHANGES: "❌ Claude review: changes requested",
-     COMMENT: "💬 Claude review: no bug found, needs a person"}[$event] as $title
+     COMMENT: "💬 Claude review: no bug found, needs a person"}[$event] as $reviewed
+    | (if $skip == "on" then "⏭️ Review skipped" else $reviewed end) as $title
     | {ok: "✅", issue: "❌", not_verified: "❔"} as $icon
     | ($v.checks | map("| \($icon[.result]) | **\(.category | titled | cell)** | \(.subject | cell) | \(.note | cell) |")
         | join("\n")) as $rows
@@ -154,7 +163,8 @@ post() {
         ($v.outcome | cell),
         (if $note == "" then empty else "> " + $note end),
         (if $merge_line == "" then empty else $merge_line end),
-        "### What was checked\n\n| | Area | Checked | Result |\n|---|---|---|---|\n" + $rows,
+        (if $skip == "on" then empty
+         else "### What was checked\n\n| | Area | Checked | Result |\n|---|---|---|---|\n" + $rows end),
         (if ($v.findings | length) == 0 then empty
          elif $inline then "### Findings\n\n\($v.findings | length) finding(s), as comments on the lines."
          else "### Findings\n\n" + $list end),
@@ -256,11 +266,13 @@ elif [[ "$merge" == "yes" ]]; then
   enable='mutation($id: ID!, $sha: GitObjectID!) { enablePullRequestAutoMerge(input: {pullRequestId: $id, mergeMethod: MERGE, expectedHeadOid: $sha}) { clientMutationId } }'
   disable='mutation($id: ID!) { disablePullRequestAutoMerge(input: {pullRequestId: $id}) { clientMutationId } }'
   node="$(jq -r .node_id <<< "$pull")"
+  headline="Approved"
+  if [[ "$skip" == "on" ]]; then headline="Merging without a review"; fi
   if ! branch_requires_checks; then
     not_merged "The base branch does not require this repository's checks ($(required_checks 2> /dev/null | paste -sd ' ' - || true)), so nothing would wait for CI."
   # Said before the merge is set up: it can follow within seconds, and its "Merged" has to be the
   # later of the two messages.
-  elif status approved quiet "✅" "Approved" "Merges once the required checks pass." "-"
+  elif status approved quiet "✅" "$headline" "Merges once the required checks pass." "-"
     refusal="$(gh api graphql -f query="$enable" -f id="$node" -f sha="$REVIEWED_SHA" 2>&1 > /dev/null)"; then
     echo "Auto-merge is on."
     # The label may have landed in the last second; its own job could have run before this.
