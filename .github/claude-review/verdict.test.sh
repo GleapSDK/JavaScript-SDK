@@ -407,6 +407,27 @@ expect unreadable-slack "Slack hears when the verdict cannot be read" \
   slack_has unreadable-slack 'length == 1 and (.[0].text | contains("⚠️ *Review failed*")) and (.[0].text | contains("#7: Fix the paging"))
     and (.[0].text | endswith("→ Nothing was posted on the PR. Re-run the review or review it by hand."))'
 
+# The label skip-review: no review ran, so there is no answer to read, and the PR merges like a clean pass.
+SKIP_REVIEW=on VERDICT_JSON="" run skipped
+check skipped "skip-review approves without a review and says so" \
+  'length == 1 and .[0].event == "APPROVE" and .[0].commit_id == "abc123"
+   and (.[0].body | startswith("## ⏭️ Review skipped\n\nNo review ran, because the pull request carries the `skip-review` label."))
+   and (.[0].body | contains("Merges automatically once the required checks pass."))
+   and (.[0].body | contains("What was checked") | not)'
+expect skipped "and merges once the checks pass" test "$(enabled skipped)" = 1
+
+SKIP_REVIEW=on VERDICT_JSON="" FAKE_FILES=$'src/a.ts\n.github/workflows/ci.yml' run skipped-protected
+check skipped-protected "a protected path still needs a person" 'length == 1 and .[0].event == "COMMENT"'
+expect skipped-protected "and is not merged" test "$(enabled skipped-protected)$(lines skipped-protected merges)" = 00
+
+SKIP_REVIEW=on VERDICT_JSON="" FAKE_LABELS="skip-review,no-auto-merge" run skipped-held
+check skipped-held "with no-auto-merge as well it is approved" 'length == 1 and .[0].event == "APPROVE"'
+expect skipped-held "and a person merges it" test "$(enabled skipped-held)$(lines skipped-held merges)" = 00
+
+SKIP_REVIEW=on VERDICT_JSON="" FAKE_REQUIRED="ci" run skipped-no-checks
+expect skipped-no-checks "nothing merges when the branch does not require the checks" \
+  test "$(enabled skipped-no-checks)$(lines skipped-no-checks merges)" = 00
+
 AUTO_MERGE="" VERDICT_JSON="$pass" run merge-off
 check merge-off "with auto-merge off a clean pass is approved" 'length == 1 and .[0].event == "APPROVE"'
 expect merge-off "and nothing is merged" test "$(lines merge-off graphql)$(lines merge-off merges)" = 00

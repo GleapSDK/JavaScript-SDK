@@ -86,3 +86,5 @@ Keep going while a step needs no input. Stop and ask before merging, releasing (
 ## Production
 
 There is no staging for `latest`: a merge to `master` reaches every page that loads `sdk.gleap.io/latest/index.js` within minutes. Rolling back the CDN: Cloudflare dashboard → Workers → jssdk → Deployments; it needs Cloudflare access, so ask. An npm version cannot be republished: a broken release is fixed by a new version.
+
+Every push to an open pull request starts a paid AI review, and after three of them the bot stops reviewing that pull request. So push once, when the change is finished and checked, and fix all findings of a review in one push. The label `skip-review` approves a pull request without the review. Set it only when a person asks for it.

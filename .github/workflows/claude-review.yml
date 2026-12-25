@@ -1,8 +1,12 @@
 name: Claude review
 
 # Reviews every pull request with Claude. No bug: it is approved and merged once the required checks
-# pass, with the notes on the pull request. A finding requests changes. The label no-auto-merge keeps
-# the bot from merging a pull request.
+# pass, with the notes on the pull request. A finding requests changes.
+#
+# Labels: no-auto-merge keeps the bot from merging a pull request. skip-review approves and merges it
+# without a review, once the required checks pass (protected paths still need a person).
+# Limit: after MAX_REVIEWS reviews of one pull request, further pushes are not reviewed. A re-run of
+# the workflow by hand reviews it once more.
 #
 # Slack: every pull request has one message in the review channel that follows it from "Reviewing"
 # to "Deployed" (.github/claude-review/slack-status.sh; the merge is claude-review-status.yml's and
@@ -20,24 +24,28 @@ name: Claude review
 on:
   pull_request_target:
     # edited: only for a changed base branch (see the reset job), so retargeting a PR is reviewed.
-    # labeled / unlabeled: only for the no-auto-merge label.
+    # labeled / unlabeled: only for the labels no-auto-merge and skip-review.
     types: [opened, reopened, synchronize, ready_for_review, edited, labeled, unlabeled]
 
 permissions: {}
 
 # A new review cancels the one still running for the same PR. Events that start no review (a title
-# edit, the label being added, any other label) get a group of their own, so they cancel nothing.
+# edit, no-auto-merge being added, any other label) get a group of their own, so they cancel nothing.
 concurrency:
   group: >-
     claude-review-${{ github.event.pull_request.number }}-${{
     ((github.event.action == 'edited' && !github.event.changes.base)
-    || github.event.action == 'labeled'
-    || (github.event.action == 'unlabeled' && github.event.label.name != 'no-auto-merge'))
+    || (github.event.action == 'labeled' && github.event.label.name != 'skip-review')
+    || (github.event.action == 'unlabeled' && github.event.label.name != 'no-auto-merge'
+    && github.event.label.name != 'skip-review'))
     && github.run_id || 'review' }}
   cancel-in-progress: true
 
 env:
   HOLD_LABEL: no-auto-merge
+  SKIP_LABEL: skip-review
+  # Finished reviews per pull request; one that failed or was cancelled does not count.
+  MAX_REVIEWS: 3
 
 jobs:
   # The label was added, or the PR now targets another branch: take the pending merge back at once.
@@ -102,14 +110,16 @@ jobs:
   reset:
     # Forks get no review and no secret; drafts are reviewed once they are ready. Only PRs into the
     # default branch: an approval elsewhere would still count after the PR is retargeted.
-    # Removing the label starts a fresh review; adding it is the hold job's.
+    # Removing either label starts a fresh review. Adding skip-review comes through here too, to take
+    # back what the last review decided; adding no-auto-merge is the hold job's.
     if: >-
       ${{ !github.event.pull_request.draft
       && github.event.pull_request.head.repo.full_name == github.repository
       && github.event.pull_request.base.ref == github.event.repository.default_branch
       && (github.event.action != 'edited' || github.event.changes.base)
-      && github.event.action != 'labeled'
-      && (github.event.action != 'unlabeled' || github.event.label.name == 'no-auto-merge') }}
+      && (github.event.action != 'labeled' || github.event.label.name == 'skip-review')
+      && (github.event.action != 'unlabeled' || github.event.label.name == 'no-auto-merge'
+      || github.event.label.name == 'skip-review') }}
     # The variable LINUX_RUNNER (repository or organization) picks the runner; without it, GitHub's.
     runs-on: ${{ vars.LINUX_RUNNER || 'ubuntu-latest' }}
     timeout-minutes: 2
@@ -119,6 +129,11 @@ jobs:
       pull-requests: write
     env:
       HAS_APP: ${{ secrets.REVIEWER_APP_CLIENT_ID != '' }}
+    # What the review reads and the verdict is tied to, and what happens now: review, skip or limit.
+    outputs:
+      mode: ${{ steps.take-back.outputs.mode }}
+      head_sha: ${{ steps.take-back.outputs.head_sha }}
+      base_sha: ${{ steps.take-back.outputs.base_sha }}
     steps:
       - uses: actions/create-github-app-token@f418cff399f7aef4c2f0ad47e25ca7a6abbdd6fc # v3.4.0
         id: app
@@ -130,6 +145,7 @@ jobs:
           permission-pull-requests: write
           permission-contents: write
       - name: Take back the pending merge and the bot's earlier reviews
+        id: take-back
         # bash with pipefail: a failed listing must fail the job, not look like "nothing to dismiss".
         shell: bash
         env:
@@ -140,16 +156,36 @@ jobs:
           DISABLE_AUTO_MERGE: 'mutation($id: ID!) { disablePullRequestAutoMerge(input: {pullRequestId: $id}) { clientMutationId } }'
         run: |
           pull="$(gh api "$PR")"
+          # The pull request as it is now, not as this event saw it. Two events in the same second
+          # can queue an older commit's run after the newer one's, and the group cancels the newer.
+          # The run that is left then reviews the newest commit instead of handing it to a dead run.
+          head_sha="$(jq -r .head.sha <<< "$pull")"
+          base_sha="$(jq -r .base.sha <<< "$pull")"
+          [[ "$head_sha" =~ ^[0-9a-f]{40}$ && "$base_sha" =~ ^[0-9a-f]{40}$ ]]
+          echo "head_sha=$head_sha" >> "$GITHUB_OUTPUT"
+          echo "base_sha=$base_sha" >> "$GITHUB_OUTPUT"
           if [[ "$(jq -r '.auto_merge != null' <<< "$pull")" == "true" ]]; then
             gh api graphql -f id="$(jq -r .node_id <<< "$pull")" -f query="$DISABLE_AUTO_MERGE" > /dev/null
           fi
-          gh api "$PR/reviews" --paginate \
-            --jq '.[] | select(.state == "APPROVED" or .state == "CHANGES_REQUESTED") | [.id, .user.login] | @tsv' \
-            | while IFS=$'\t' read -r id login; do
-                case " $BOTS " in *" $login "*) ;; *) continue ;; esac
-                gh api -X PUT "$PR/reviews/$id/dismissals" -f event=DISMISS \
-                  -f message="New commits; reviewing again." > /dev/null
-              done
+          reviews="$(gh api "$PR/reviews" --paginate \
+            --jq '.[] | [.id, .user.login, .state, (.body // "" | contains("Claude review:"))] | @tsv')"
+          finished=0
+          while IFS=$'\t' read -r id login state reviewed; do
+            case " $BOTS " in *" $login "*) ;; *) continue ;; esac
+            if [[ "$reviewed" == "true" ]]; then finished=$((finished + 1)); fi
+            if [[ "$state" == "APPROVED" || "$state" == "CHANGES_REQUESTED" ]]; then
+              gh api -X PUT "$PR/reviews/$id/dismissals" -f event=DISMISS \
+                -f message="Out of date: new commits or a changed label." > /dev/null
+            fi
+          done <<< "$reviews"
+          mode=review
+          if jq -e --arg label "$SKIP_LABEL" 'any(.labels[]?; .name == $label)' <<< "$pull" > /dev/null; then
+            mode=skip
+          elif [[ "$finished" -ge "$MAX_REVIEWS" && "$GITHUB_RUN_ATTEMPT" -eq 1 ]]; then
+            mode=limit
+          fi
+          echo "mode=$mode" >> "$GITHUB_OUTPUT"
+          echo "$finished finished reviews so far; now: $mode."
       # The base branch's copy of the script, like everything else here. Bot-authored pull requests
       # get no review, so nothing would ever move their message on. The review needs this job to
       # succeed, and Slack must not hold it back: a failed checkout only loses the message.
@@ -160,7 +196,7 @@ jobs:
           persist-credentials: false
           sparse-checkout: .github/claude-review
       - name: Tell Slack that the review started
-        if: ${{ github.event.pull_request.user.type != 'Bot' }}
+        if: ${{ github.event.pull_request.user.type != 'Bot' && steps.take-back.outputs.mode == 'review' }}
         shell: bash
         env:
           SLACK_BOT_TOKEN: ${{ secrets.SLACK_CODE_REVIEWS_BOT_TOKEN }}
@@ -170,11 +206,29 @@ jobs:
           # A failed post must not hold the review back.
           bash .github/claude-review/slack-status.sh set --quiet reviewing "🔎" "Reviewing" \
             || echo "The Slack message could not be sent."
+      # On the pull request as well: whoever pushed waits there for a review that will not come.
+      - name: Say that the review limit is reached
+        if: ${{ github.event.pull_request.user.type != 'Bot' && steps.take-back.outputs.mode == 'limit' }}
+        shell: bash
+        env:
+          GH_TOKEN: ${{ steps.app.outputs.token || github.token }}
+          COMMENTS: repos/${{ github.repository }}/issues/${{ github.event.pull_request.number }}/comments
+          SLACK_BOT_TOKEN: ${{ secrets.SLACK_CODE_REVIEWS_BOT_TOKEN }}
+          SLACK_CHANNEL: ${{ vars.SLACK_CODE_REVIEWS_CHANNEL }}
+          SLACK_WEBHOOK_URL: ${{ secrets.SLACK_CODE_REVIEWS_WEBHOOK }}
+          GH_REPO: ${{ github.repository }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+        run: |
+          next="A person decides: add the label $SKIP_LABEL to merge it without another review, or re-run the workflow for one more."
+          bash .github/claude-review/slack-status.sh set limit "🟠" "Review limit reached" \
+            "Reviewed $MAX_REVIEWS times, so this push was not reviewed. $next" \
+            || echo "The Slack message could not be sent."
+          gh api "$COMMENTS" -f body="This push was not reviewed: the pull request already had $MAX_REVIEWS reviews. $next ([run]($RUN_URL))" > /dev/null
 
   review:
     needs: reset
     # Bot-authored pull requests (Dependabot) are left to a person: the action refuses them.
-    if: ${{ needs.reset.result == 'success' && github.event.pull_request.user.type != 'Bot' }}
+    if: ${{ needs.reset.outputs.mode == 'review' && github.event.pull_request.user.type != 'Bot' }}
     # The variable LINUX_RUNNER (repository or organization) picks the runner; without it, GitHub's.
     runs-on: ${{ vars.LINUX_RUNNER || 'ubuntu-latest' }}
     timeout-minutes: 30
@@ -182,7 +236,7 @@ jobs:
       contents: read
       pull-requests: read
     outputs:
-      verdict: ${{ steps.claude.outputs.structured_output }}
+      verdict: ${{ steps.claude.outputs.verdict }}
     steps:
       # The base branch at the root: Claude's configuration and the prompt come from here.
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -190,17 +244,16 @@ jobs:
           persist-credentials: false
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
-          ref: ${{ github.event.pull_request.head.sha }}
+          ref: ${{ needs.reset.outputs.head_sha }}
           path: pr
           fetch-depth: 0
           persist-credentials: false
       - name: Prepare the diff and the prompt
-        id: prompt
         shell: bash
         env:
           PR_NUMBER: ${{ github.event.pull_request.number }}
-          BASE_SHA: ${{ github.event.pull_request.base.sha }}
-          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+          BASE_SHA: ${{ needs.reset.outputs.base_sha }}
+          HEAD_SHA: ${{ needs.reset.outputs.head_sha }}
         run: |
           # The model gets the diff as a file and no shell at all.
           git -C pr diff --no-ext-diff --no-textconv "$BASE_SHA...$HEAD_SHA" > pr.diff
@@ -212,7 +265,6 @@ jobs:
           find pr -type l -delete
           rm -rf pr/.git
           {
-            echo 'text<<CLAUDE_REVIEW_PROMPT_END'
             cat .github/claude-review/prompt.md
             echo
             # What this repository is prone to. A repository without the file gets the core alone.
@@ -225,42 +277,31 @@ jobs:
             fi
             echo
             echo "Pull request #$PR_NUMBER. Base SHA: $BASE_SHA. Head SHA: $HEAD_SHA."
-            echo 'CLAUDE_REVIEW_PROMPT_END'
-          } >> "$GITHUB_OUTPUT"
-      - uses: anthropics/claude-code-action@4411a9e9b0283becf4b924f7bce360fd7756c78c # v1.0.290
+          } > "$RUNNER_TEMP/review-prompt.txt"
+      - name: Install Claude Code
+        run: npm install --prefix "$RUNNER_TEMP/claude" --no-audit --no-fund @anthropic-ai/claude-code@2.1.332
+      # Three reviews by a cheap model and one check of what they report (review.sh says why).
+      # The models are reached through OpenRouter. Which providers may serve them is set on the key
+      # there: a request from Claude Code cannot choose.
+      - name: Review
         id: claude
-        # The model is reached through OpenRouter. Claude Code sends the key as a bearer token
-        # (ANTHROPIC_AUTH_TOKEN); the action does not start without anthropic_api_key, so the same
-        # key is passed there too. Which providers may serve the model is set on the key at
-        # OpenRouter: a request from Claude Code cannot choose.
+        shell: bash
         env:
           ANTHROPIC_BASE_URL: https://openrouter.ai/api
           ANTHROPIC_AUTH_TOKEN: ${{ secrets.OPENROUTER_API_KEY }}
           # Claude Code's small background requests, under OpenRouter's name for the model.
           ANTHROPIC_DEFAULT_HAIKU_MODEL: anthropic/claude-haiku-5.5
-        with:
-          anthropic_api_key: ${{ secrets.OPENROUTER_API_KEY }}
-          github_token: ${{ github.token }}
-          prompt: ${{ steps.prompt.outputs.text }}
-          # dontAsk makes allowedTools a strict list; the action's default mode would not. tools keeps
-          # the descriptions of all other tools out of the prompt, about 25,000 tokens per review.
-          # Hooks are off: the repository's Stop hook is for sessions that change code. Here it would
-          # take pr/ for a change and check that.
-          claude_args: |
-            --model anthropic/claude-sonnet-5.6
-            --max-turns 120
-            --settings '{"disableAllHooks":true}'
-            --tools "Read,Grep,Glob"
-            --permission-mode dontAsk
-            --allowedTools "Read,Grep,Glob"
-            --disallowedTools "Bash,Edit,Write,NotebookEdit,WebFetch,WebSearch,Read(//proc/**),Read(//home/runner/.claude/**)"
-            --json-schema '{"type":"object","additionalProperties":false,"required":["verdict","outcome","checks","findings","notes","not_verified"],"properties":{"verdict":{"type":"string","enum":["pass","fail"]},"outcome":{"type":"string"},"checks":{"type":"array","minItems":1,"items":{"type":"object","additionalProperties":false,"required":["category","subject","result","note"],"properties":{"category":{"type":"string","enum":["logic","security","error-handling","data","contract","concurrency","performance","deploy"]},"subject":{"type":"string"},"result":{"type":"string","enum":["ok","issue","not_verified"]},"note":{"type":"string"}}}},"not_verified":{"type":"array","items":{"type":"string"}},"findings":{"type":"array","items":{"type":"object","additionalProperties":false,"required":["file","line","title","failure_scenario"],"properties":{"file":{"type":"string"},"line":{"type":"integer"},"title":{"type":"string"},"failure_scenario":{"type":"string"}}}},"notes":{"type":"array","maxItems":2,"items":{"type":"object","additionalProperties":false,"required":["file","line","title","detail"],"properties":{"file":{"type":"string"},"line":{"type":"integer"},"title":{"type":"string"},"detail":{"type":"string"}}}}}}'
+        run: |
+          export CLAUDE="$RUNNER_TEMP/claude/node_modules/.bin/claude" PROMPT_FILE="$RUNNER_TEMP/review-prompt.txt"
+          bash .github/claude-review/review.sh "$RUNNER_TEMP/review.json"
+          echo "verdict=$(jq -c . "$RUNNER_TEMP/review.json")" >> "$GITHUB_OUTPUT"
 
   # A fixed script posts the review, merges a clean pass and tells Slack about the rest. It gets the
-  # model's answer as data and holds no model API key.
+  # model's answer as data and holds no model API key. With skip-review there is no answer, and it
+  # approves and merges without one.
   verdict:
-    needs: review
-    if: ${{ needs.review.result == 'success' }}
+    needs: [reset, review]
+    if: ${{ !cancelled() && (needs.review.result == 'success' || needs.reset.outputs.mode == 'skip') }}
     # The variable LINUX_RUNNER (repository or organization) picks the runner; without it, GitHub's.
     runs-on: ${{ vars.LINUX_RUNNER || 'ubuntu-latest' }}
     timeout-minutes: 2
@@ -289,8 +330,9 @@ jobs:
           GH_TOKEN: ${{ steps.app.outputs.token || github.token }}
           GH_REPO: ${{ github.repository }}
           PR_NUMBER: ${{ github.event.pull_request.number }}
-          REVIEWED_SHA: ${{ github.event.pull_request.head.sha }}
+          REVIEWED_SHA: ${{ needs.reset.outputs.head_sha }}
           VERDICT_JSON: ${{ needs.review.outputs.verdict }}
+          SKIP_REVIEW: ${{ needs.reset.outputs.mode == 'skip' && 'on' || '' }}
           # Only the App may merge: its merge starts CI and the deploy, the built-in token's would not.
           AUTO_MERGE: ${{ steps.app.outputs.token && 'on' || '' }}
           BOT_LOGINS: ${{ steps.app.outputs.app-slug }}[bot] github-actions[bot]
