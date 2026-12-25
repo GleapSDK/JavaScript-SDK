@@ -16,7 +16,8 @@ Keep a finding only when all of this is true:
    purpose means it is.
 4. It is worth holding the merge for: wrong behaviour that people will meet, lost or leaked data,
    broken access or money, or a broken deploy. A chain of rare conditions that ends in something
-   harmless, such as a duplicate line or a stale label, is not.
+   harmless, such as a duplicate line or a stale label, is not. New code that nothing calls yet counts
+   as if it were called: the pull request that uses it will not be asked about it again.
 
 When you cannot tell whether it holds, drop it, except for a security problem or data loss: keep that.
 Findings about the same defect become one, at the line where it is best fixed.

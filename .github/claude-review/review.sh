@@ -37,7 +37,8 @@ said() {
   if [[ -f "$work/$1.json" ]]; then
     echo "$1: $(jq -r '"\(.verdict), \(.findings | length) finding(s)"' "$work/$1.json"), $(jq -r '"\(.num_turns) turns, \(.duration_ms / 1000 | floor) s"' "$work/$1.raw")"
   else
-    echo "$1 did not finish: $(jq -r '.result // .subtype // "no answer"' "$work/$1.raw" 2> /dev/null | tr '\r\n' '  ' \
+    # No answer at all (a broken install, a wrong flag): what it wrote to stderr.
+    echo "$1 did not finish: $({ jq -er '.result // .subtype' "$work/$1.raw" 2> /dev/null || cat "$work/$1.err"; } | tr '\r\n' '  ' \
       | sed -E 's/sk-[A-Za-z0-9_-]+/[key]/g' | cut -c1-400)"
   fi
 }
