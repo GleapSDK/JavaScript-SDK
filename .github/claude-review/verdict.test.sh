@@ -263,8 +263,8 @@ check notes-shown "a pass with notes is still approved and lists them" \
    and ((.[0].body | index("### Notes")) < (.[0].body | index("### Not verified")))'
 
 VERDICT_JSON="$(with_notes "$pass" "[$note,$note,$note,$note,$note,$note]")" run notes-capped
-check notes-capped "at most five notes are shown" \
-  '.[0].event == "APPROVE" and ([.[0].body | scan("Derived state")] | length) == 5'
+check notes-capped "at most two notes are shown" \
+  '.[0].event == "APPROVE" and ([.[0].body | scan("Derived state")] | length) == 2'
 
 VERDICT_JSON="$(with_notes "$fail" "[$note]")" run notes-on-fail
 check notes-on-fail "a fail with notes still requests changes" \
@@ -320,10 +320,9 @@ expect merge-held "the review says why it was not merged" \
 
 VERDICT_JSON="$(with_notes "$pass" "[$note]")" run merge-notes
 check merge-notes "a pass with notes is approved" 'length == 1 and .[0].event == "APPROVE"'
-expect merge-notes "a pass with notes is not merged" test "$(lines merge-notes graphql)$(lines merge-notes merges)" = 00
-expect merge-notes "Slack hears about an approval with notes" \
-  slack_has merge-notes 'length == 1 and (.[0].text | startswith("🟡 *Waiting for a merge* · <https://github.com/GleapSDK/Server/pull/7|Server #7: Fix the paging> · by lukas\n> Looks right.\n"))
-    and (.[0].text | endswith("→ Approved, but not merged because of 1 note. Read it, then merge or fix."))'
+expect merge-notes "and merged like one without" \
+  grep -q -e 'enablePullRequestAutoMerge.*id=PR_node1.*sha=abc123' "$work/merge-notes/graphql"
+expect merge-notes "and nothing goes to Slack" test "$(lines merge-notes slack)" = 0
 
 FAKE_FILES=$'.github/workflows/ci.yml' VERDICT_JSON="$pass" run merge-protected
 expect merge-protected "a PR that needs a person is not merged" test "$(lines merge-protected graphql)$(lines merge-protected merges)" = 00
@@ -415,10 +414,6 @@ expect merge-off "and nothing is merged" test "$(lines merge-off graphql)$(lines
 FAKE_HEAD=def456 VERDICT_JSON="$pass" run merge-head-moved
 expect merge-head-moved "nothing is merged when the PR has newer commits" \
   test "$(lines merge-head-moved graphql)$(lines merge-head-moved merges)" = 00
-
-VERDICT_JSON="$(with_notes "$pass" "[$note,$note,$note]")" run slack-notes-plural
-expect slack-notes-plural "several notes read as plural" \
-  slack_has slack-notes-plural '.[0].text | endswith("because of 3 notes. Read them, then merge or fix.")'
 
 VERDICT_JSON='{"verdict":"fail","outcome":"One bug.","checks":[{"category":"logic","subject":"Paging","result":"issue","note":"Skips a page."}],"not_verified":[],"findings":[{"file":"src/a.ts","line":10,"title":"Bug","failure_scenario":"x"}]}' run slack-one-finding
 expect slack-one-finding "one finding reads as singular" \

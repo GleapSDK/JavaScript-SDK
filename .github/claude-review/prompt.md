@@ -75,12 +75,12 @@ Check each one against the code before you report it.
 
 A note is a remark on best practice: code that works today but will cost later, where you can name
 the better way in this codebase. This repository's section lists what is worth a note here. Notes
-are shown to the author and never block the merge.
+are shown on the pull request and never hold up the merge, so nobody may read them before it is live.
 
 - The test: can it give a wrong result, lose data or open a hole for an input or state that can
   occur? Then it is a finding. If it only makes the code slower to change, harder to test or less
   consistent with the codebase, it is a note.
-- At most five, the most useful first, only on lines the pull request added or changed. None is
+- At most two, the most useful first, only on lines the pull request added or changed. None is
   fine, and better than a weak one. No style, naming or formatting: another check covers those.
 - Each note has a file, a line, a short title and one or two sentences saying what to do instead
   and why.

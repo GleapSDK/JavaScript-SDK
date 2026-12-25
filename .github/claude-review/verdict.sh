@@ -28,7 +28,7 @@ status() {
     || echo "The Slack message could not be sent."
 }
 
-# counted <n> <word>: "1 note", "3 notes".
+# counted <n> <word>: "1 finding", "3 findings".
 counted() { if [[ "$1" -eq 1 ]]; then echo "1 $2"; else echo "$1 $2s"; fi; }
 
 valid='type == "object"
@@ -121,15 +121,12 @@ if [[ "$event" == "APPROVE" ]]; then
   fi
 fi
 
-# What follows an approval. Only a pass with no notes on an unflagged PR merges by itself.
+# What follows an approval. A pass on an unflagged PR merges by itself, with or without notes.
 hold_label="${HOLD_LABEL:-no-auto-merge}"
-notes_count="$(jq '(.notes // []) | length' <<< "$VERDICT_JSON")"
 merge=no
 merge_line=""
 if [[ "$event" == "APPROVE" && "${AUTO_MERGE:-}" == "on" ]]; then
-  if [[ "$notes_count" -gt 0 ]]; then
-    merge_line="Not merged automatically because the review has notes. A person can merge it."
-  elif jq -e --arg label "$hold_label" 'any(.labels[]?; .name == $label)' <<< "$pull" > /dev/null; then
+  if jq -e --arg label "$hold_label" 'any(.labels[]?; .name == $label)' <<< "$pull" > /dev/null; then
     merge_line="Not merged automatically because the PR carries the \`$hold_label\` label."
   else
     merge=yes
@@ -162,7 +159,7 @@ post() {
          elif $inline then "### Findings\n\n\($v.findings | length) finding(s), as comments on the lines."
          else "### Findings\n\n" + $list end),
         # Remarks on best practice. Shown, capped, and never part of the verdict.
-        (($v.notes // [])[0:5] as $notes
+        (($v.notes // [])[0:2] as $notes
          | if ($notes | length) == 0 then empty
            else "### Notes (not blocking)\n\n"
              + ($notes | map("- `\(.file | cell):\(.line)` **\(.title | cell)**: \(.detail | cell)") | join("\n")) end),
@@ -289,9 +286,6 @@ elif [[ "$event" == "REQUEST_CHANGES" ]]; then
   status fix_needed attention "🔴" "Fix needed" "$(jq -r .user.login <<< "$pull"): fix $what and push. It is re-reviewed automatically."
 elif [[ "$event" == "COMMENT" ]]; then
   status needs_person attention "🟠" "Waiting for an approval" "$note"
-elif [[ "$notes_count" -gt 0 ]]; then
-  shown=$((notes_count > 5 ? 5 : notes_count))
-  status notes attention "🟡" "Waiting for a merge" "Approved, but not merged because of $(counted "$shown" note). Read $([[ "$shown" -eq 1 ]] && echo it || echo them), then merge or fix."
 elif [[ "$event" == "APPROVE" ]] && held; then
   waits_for_label
 elif [[ "$event" == "APPROVE" ]]; then
