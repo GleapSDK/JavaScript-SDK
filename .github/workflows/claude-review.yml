@@ -153,6 +153,7 @@ jobs:
           # The App's reviews, and those the built-in token posted before the App took over.
           BOTS: ${{ steps.app.outputs.app-slug }}[bot] github-actions[bot]
           PR: repos/${{ github.repository }}/pulls/${{ github.event.pull_request.number }}
+          EVENT_ACTION: ${{ github.event.action }}
           DISABLE_AUTO_MERGE: 'mutation($id: ID!) { disablePullRequestAutoMerge(input: {pullRequestId: $id}) { clientMutationId } }'
         run: |
           pull="$(gh api "$PR")"
@@ -181,7 +182,8 @@ jobs:
           mode=review
           if jq -e --arg label "$SKIP_LABEL" 'any(.labels[]?; .name == $label)' <<< "$pull" > /dev/null; then
             mode=skip
-          elif [[ "$finished" -ge "$MAX_REVIEWS" && "$GITHUB_RUN_ATTEMPT" -eq 1 ]]; then
+          elif [[ "$EVENT_ACTION" == "synchronize" && "$finished" -ge "$MAX_REVIEWS" && "$GITHUB_RUN_ATTEMPT" -eq 1 ]]; then
+            # Only a push: after any other event the approval taken back above would not come again.
             mode=limit
           fi
           echo "mode=$mode" >> "$GITHUB_OUTPUT"

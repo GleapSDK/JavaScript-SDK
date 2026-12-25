@@ -37,7 +37,8 @@ said() {
   if [[ -f "$work/$1.json" ]]; then
     echo "$1: $(jq -r '"\(.verdict), \(.findings | length) finding(s)"' "$work/$1.json"), $(jq -r '"\(.num_turns) turns, \(.duration_ms / 1000 | floor) s"' "$work/$1.raw")"
   else
-    echo "$1 did not finish: $(jq -r '.result // .subtype // "no answer"' "$work/$1.raw" 2> /dev/null | tr '\r\n' '  ' \
+    # No answer at all (a broken install, a wrong flag): what it wrote to stderr.
+    echo "$1 did not finish: $({ jq -er '.result // .subtype' "$work/$1.raw" 2> /dev/null || cat "$work/$1.err"; } | tr '\r\n' '  ' \
       | sed -E 's/sk-[A-Za-z0-9_-]+/[key]/g' | cut -c1-400)"
   fi
 }
@@ -56,7 +57,7 @@ if [[ ! -f "${reviews[0]}" || "${#reviews[@]}" -lt 2 ]]; then
   exit 1
 fi
 
-if jq -se 'all(.[]; .verdict == "pass" and (.findings | length) == 0)' "${reviews[@]}" > /dev/null; then
+if jq -se 'all(.[]; .verdict == "pass" and (.findings | length) == 0 and all(.checks[]; .result != "issue"))' "${reviews[@]}" > /dev/null; then
   cp "${reviews[0]}" "$out"
   exit 0
 fi
@@ -68,4 +69,7 @@ fi
 } | ask check 12 "${haiku[@]}" --effort high
 said check
 [[ -f "$work/check.json" ]] || exit 1
-cp "$work/check.json" "$out"
+# A point it looked at and let go is no finding, but it sometimes still marks it as an issue. The
+# verdict script would then request changes without saying which. A security point stays an issue.
+jq -c 'if .verdict == "pass" and (.findings | length) == 0
+  then .checks |= map(if .result == "issue" and .category != "security" then .result = "not_verified" else . end) else . end' "$work/check.json" > "$out"
