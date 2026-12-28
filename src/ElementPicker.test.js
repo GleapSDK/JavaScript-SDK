@@ -38,6 +38,18 @@ describe('ElementPicker', () => {
     expect(outsidePress).not.toHaveBeenCalled();
   });
 
+  it('picks on click before a listener the page added on the document earlier', () => {
+    const outsideClick = vi.fn();
+    picker.stop();
+    document.addEventListener('click', outsideClick, true);
+    picker.start({ useShadowDOM: false, onClick });
+    picker.target = document.getElementById('page');
+    press(document.getElementById('page'), 'click');
+    document.removeEventListener('click', outsideClick, true);
+    expect(outsideClick).not.toHaveBeenCalled();
+    expect(onClick).toHaveBeenCalledWith(document.getElementById('page'));
+  });
+
   it('keeps the focus where it is on a press', () => {
     expect(press(document.getElementById('page'), 'mousedown').defaultPrevented).toBe(true);
   });
@@ -51,5 +63,7 @@ describe('ElementPicker', () => {
     picker.stop();
     expect(press(document.getElementById('page'), 'mousedown').defaultPrevented).toBe(false);
     expect(outsidePress).toHaveBeenCalledTimes(1);
+    press(document.getElementById('page'), 'click');
+    expect(onClick).not.toHaveBeenCalled();
   });
 });
