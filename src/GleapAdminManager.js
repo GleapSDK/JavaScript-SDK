@@ -2,6 +2,7 @@ import { loadIcon } from './UI';
 import GleapAdminHelper from './GleapAdminHelper';
 import Gleap, { GleapModalManager, GleapProductTours, GleapBannerManager } from './Gleap';
 import { isGleapAdminOrigin, resolveGleapAdminOrigin } from './GleapAdminOrigins';
+import { startEditorFocusGuard } from './GleapEditorFocusGuard';
 import { querySelectorSafe } from './GleapSafeSelector';
 
 export default class GleapAdminManager {
@@ -19,6 +20,7 @@ export default class GleapAdminManager {
   started = false;
   messageListener = null;
   pageListenerInterval = null;
+  stopFocusGuard = null;
   // Dashboard origin that opened the admin session (set from the validated `load` message).
   adminOrigin = null;
 
@@ -264,6 +266,10 @@ export default class GleapAdminManager {
         this.adminHelper.stopPicker();
       } catch (e) {}
     }
+    if (this.stopFocusGuard) {
+      this.stopFocusGuard();
+      this.stopFocusGuard = null;
+    }
     if (this.gleapFrameContainer) {
       this.gleapFrameContainer.remove();
       this.gleapFrameContainer = null;
@@ -379,5 +385,6 @@ export default class GleapAdminManager {
 
     this.gleapFrameContainer = elem;
     this.gleapFrame = document.querySelector('.gleap-admin-frame');
+    this.stopFocusGuard = startEditorFocusGuard(elem);
   };
 }
