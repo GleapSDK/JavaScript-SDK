@@ -136,6 +136,9 @@ class ElementOverlay {
   }
 }
 
+// Menus and dialogs close on a press outside of them, and the overlay is always outside.
+const PRESS_EVENTS = Object.freeze(['pointerdown', 'mousedown', 'pointerup', 'mouseup', 'touchstart', 'touchend']);
+
 /**
  * Class representing an element picker that uses the overlay.
  */
@@ -149,6 +152,7 @@ class ElementPicker {
     this.overlay = new ElementOverlay(overlayOptions || {});
     this.handleMouseMove = this.handleMouseMove.bind(this);
     this.handleClick = this.handleClick.bind(this);
+    this.handlePress = this.handlePress.bind(this);
     this.tick = this.tick.bind(this);
   }
 
@@ -170,7 +174,11 @@ class ElementPicker {
     this.options = options;
 
     document.addEventListener('mousemove', this.handleMouseMove, true);
-    document.addEventListener('click', this.handleClick, true);
+    // On the window: a menu's own listener on the document may be older and would run first.
+    window.addEventListener('click', this.handleClick, true);
+    PRESS_EVENTS.forEach((type) =>
+      window.addEventListener(type, this.handlePress, { capture: true, passive: type.startsWith('touch') })
+    );
 
     const parentElement = options.parentElement || document.body;
     const useShadowDOM = options.useShadowDOM !== undefined ? options.useShadowDOM : true;
@@ -188,7 +196,8 @@ class ElementPicker {
     this.options = undefined;
 
     document.removeEventListener('mousemove', this.handleMouseMove, true);
-    document.removeEventListener('click', this.handleClick, true);
+    window.removeEventListener('click', this.handleClick, true);
+    PRESS_EVENTS.forEach((type) => window.removeEventListener(type, this.handlePress, true));
 
     this.overlay.removeFromDOM();
     this.target = undefined;
@@ -207,6 +216,23 @@ class ElementPicker {
   handleMouseMove(event) {
     this.mouseX = event.clientX;
     this.mouseY = event.clientY;
+  }
+
+  /**
+   * Keeps the press before a click from the page, so what is open stays open until it is picked.
+   * @param {Event} event - A pointer, mouse or touch event.
+   */
+  handlePress(event) {
+    const elementFilter = this.options && this.options.elementFilter;
+    if (elementFilter && event.target instanceof Element && !elementFilter(event.target)) {
+      return;
+    }
+
+    event.stopImmediatePropagation();
+    // Keeps the focus where it is. On touchstart this would also cancel the click.
+    if (event.type === 'mousedown') {
+      event.preventDefault();
+    }
   }
 
   /**
