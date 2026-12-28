@@ -3,6 +3,7 @@ import GleapAdminHelper from './GleapAdminHelper';
 import Gleap, { GleapModalManager, GleapProductTours, GleapBannerManager } from './Gleap';
 import { isGleapAdminOrigin, resolveGleapAdminOrigin } from './GleapAdminOrigins';
 import { startEditorFocusGuard } from './GleapEditorFocusGuard';
+import { pressElement } from './GleapElementPress';
 import { querySelectorSafe } from './GleapSafeSelector';
 
 export default class GleapAdminManager {
@@ -230,7 +231,10 @@ export default class GleapAdminManager {
 
           if (data.name === 'click') {
             try {
-              querySelectorSafe(data.data.selector)?.click();
+              const element = querySelectorSafe(data.data.selector);
+              if (element) {
+                pressElement(element);
+              }
             } catch (e) {
               console.log(e);
             }

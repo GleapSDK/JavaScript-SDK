@@ -1,21 +1,32 @@
 /**
  * @vitest-environment jsdom
  */
-import { beforeEach, describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { pressElement } from './GleapElementPress';
 
 const SEQUENCE = ['pointerdown', 'mousedown', 'pointerup', 'mouseup', 'click'];
+
+// jsdom has no PointerEvent.
+class FakePointerEvent extends MouseEvent {
+  constructor(type, init) {
+    super(type, init);
+    this.pointerType = init.pointerType;
+  }
+}
 
 describe('pressElement', () => {
   let button;
   let events;
 
   beforeEach(() => {
+    vi.stubGlobal('PointerEvent', FakePointerEvent);
     document.body.innerHTML = '<button><svg></svg></button>';
     button = document.querySelector('button');
     events = [];
     SEQUENCE.forEach((type) => document.addEventListener(type, (event) => events.push(event), { once: true }));
   });
+
+  afterEach(() => vi.unstubAllGlobals());
 
   const types = () => events.map((event) => event.type);
 

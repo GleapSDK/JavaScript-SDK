@@ -174,7 +174,8 @@ class ElementPicker {
     this.options = options;
 
     document.addEventListener('mousemove', this.handleMouseMove, true);
-    document.addEventListener('click', this.handleClick, true);
+    // On the window: a menu's own listener on the document may be older and would run first.
+    window.addEventListener('click', this.handleClick, true);
     PRESS_EVENTS.forEach((type) =>
       window.addEventListener(type, this.handlePress, { capture: true, passive: type.startsWith('touch') })
     );
@@ -195,7 +196,7 @@ class ElementPicker {
     this.options = undefined;
 
     document.removeEventListener('mousemove', this.handleMouseMove, true);
-    document.removeEventListener('click', this.handleClick, true);
+    window.removeEventListener('click', this.handleClick, true);
     PRESS_EVENTS.forEach((type) => window.removeEventListener(type, this.handlePress, true));
 
     this.overlay.removeFromDOM();
